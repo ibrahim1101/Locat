@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startLocalMatrixHomeserver } from './matrixLocalHomeserver.mjs';
+import { matrixProvider } from './matrixBinding.mjs';
+import { openDatabase } from './database.mjs';
+import { createManagedMatrixProvisioner } from './matrixProvisioning.mjs';
+
+test('built-in Matrix homeserver supports managed provisioning, key upload/query, rooms, encrypted send, and sync', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'locat-mx-local-'));
+  const serviceToken = randomBytes(48).toString('base64url');
+  const homeserver = await startLocalMatrixHomeserver({
+    dbFile: join(dir, 'matrix-local.sqlite'),
+    serverName: 'locat.local',
+    serviceToken,
+  });
+  const db = openDatabase(join(dir, 'locat.sqlite'));
+
+  try {
+    const provider = matrixProvider({
+      LOCAT_MATRIX_UPSTREAM: homeserver.origin,
+      LOCAT_MATRIX_SERVER_NAME: 'locat.local',
+    });
+    const provisioner = createManagedMatrixProvisioner({
+      provider,
+      serviceToken,
+      serverId: db.serverId,
+      store: db.matrixBindings,
+      managedDevices: db.matrixManagedDevices,
+    });
+
+    const aliceId = 'a'.repeat(32);
+    const bobId = 'b'.repeat(32);
+    db.addUser({ id: aliceId, username: 'alice', displayName: 'Alice', salt: 's', hash: 'h', role: 'user', status: 'active' });
+    db.addUser({ id: bobId, username: 'bob', displayName: 'Bob', salt: 's', hash: 'h', role: 'user', status: 'active' });
+    const d1 = db.link.register(aliceId, 'PC', 'windows', 'k1').id;
+    const d2 = db.link.register(bobId, 'Phone', 'android', 'k2').id;
+
+    const aliceCreds = await provisioner.provision(aliceId, d1, () => {});
+    const bobCreds = await provisioner.provision(bobId, d2, () => {});
+    assert.ok(aliceCreds.userId.endsWith(':locat.local'));
+    assert.ok(bobCreds.userId.endsWith(':locat.local'));
+
+    const mx = async (token, method, path, body) => {
+      const r = await fetch(homeserver.origin + path, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return { status: r.status, json: await r.json() };
+    };
+
+    // Upload device keys
+    const upload = await mx(aliceCreds.accessToken, 'POST', '/_matrix/client/v3/keys/upload', {
+      device_keys: { user_id: aliceCreds.userId, device_id: aliceCreds.deviceId, algorithms: ['m.megolm.v1.aes-sha2'] },
+      one_time_keys: { 'signed_curve25519:AAAAAQ': { key: 'abc' } },
+    });
+    assert.equal(upload.status, 200);
+    assert.equal(upload.json.one_time_key_counts.signed_curve25519, 1);
+
+    // Query keys
+    const queried = await mx(bobCreds.accessToken, 'POST', '/_matrix/client/v3/keys/query', {
+      device_keys: { [aliceCreds.userId]: [] },
+    });
+    assert.equal(queried.status, 200);
+    assert.equal(queried.json.device_keys[aliceCreds.userId][aliceCreds.deviceId].device_id, aliceCreds.deviceId);
+
+    // Create room, invite Bob, Bob joins, Alice sends encrypted event, Bob syncs
+    const created = await mx(aliceCreds.accessToken, 'POST', '/_matrix/client/v3/createRoom', {
+      invite: [bobCreds.userId],
+      initial_state: [{ type: 'm.room.encryption', state_key: '', content: { algorithm: 'm.megolm.v1.aes-sha2' } }],
+    });
+    assert.equal(created.status, 200);
+    const roomId = created.json.room_id;
+
+    const joined = await mx(bobCreds.accessToken, 'POST', `/_matrix/client/v3/join/${encodeURIComponent(roomId)}`, {});
+    assert.equal(joined.status, 200);
+
+    const sent = await mx(aliceCreds.accessToken, 'PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.encrypted/txn1`, {
+      algorithm: 'm.megolm.v1.aes-sha2',
+      ciphertext: 'opaque-ciphertext',
+    });
+    assert.equal(sent.status, 200);
+    assert.ok(sent.json.event_id.startsWith('$'));
+
+    const synced = await mx(bobCreds.accessToken, 'GET', '/_matrix/client/v3/sync?since=0');
+    assert.equal(synced.status, 200);
+    const events = synced.json.rooms.join[roomId].timeline.events;
+    assert.ok(events.some((e) => e.type === 'm.room.encrypted' && e.content.ciphertext === 'opaque-ciphertext'));
+
+    // Revoke Alice's device
+    await provisioner.revokeDevice(aliceId, d1, () => {});
+    const afterRevoke = await mx(aliceCreds.accessToken, 'GET', '/_matrix/client/v3/account/whoami');
+    assert.equal(afterRevoke.status, 401);
+  } finally {
+    homeserver.close();
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

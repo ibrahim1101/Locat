@@ -1,41 +1,137 @@
-# Logs
-logs
-*.log
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# IDE and editors
+.idea/
+.vscode/
+
+# Dependencies
+node_modules/
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Testing
+/coverage
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Production builds
+/build
+dist/
+dist
+
+# Environment files (comprehensive coverage)
+
+*token.json*
+*credentials.json*
+
+# Logs and debug files
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+.pnpm-debug.log*
+dump.rdb
+
+# System files
+.DS_Store
+*.pem
+
+# Python
+__pycache__/
+*pyc*
+venv/
+.venv/
+
+# Development tools
+chainlit.md
+.chainlit
+.ipynb_checkpoints/
+.ac
+
+# Deployment
+.vercel
+
+# Data and databases
+agenthub/agents/youtube/db
+
+# Archive files and large assets
+**/*.zip
+**/*.tar.gz
+**/*.tar
+**/*.tgz
+*.pack
+*.deb
+*.dylib
+
+# Build caches
+.cache/
+
+memory/test_credentials.md
+
+# Mobile development
+android-sdk/
+.env
+.env.*
+*.env
+credentials.json
+*.key
+.credentials
+
+# Platform starter template (Expo / FastAPI) — not part of the Locat UI 3.0 deliverable.
+# Kept on disk for the hosting environment, excluded from the GitHub export.
+/frontend/
+/backend/
+/tests/
+/test_result.md
+
+# Operator-provided TLS material
+certs/
+*.pem
+*.key
+
+# Operator tunnel configuration and credentials are never source artifacts.
+deploy/cloudflare/config.yml
+deploy/cloudflare/*.json
+.env.connect
+
+# Local Android service configuration
+/android-config/google-services.json
+/.locat-preservation/
 
 node_modules
 dist
-dist-ssr
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
+*.log
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-# Environment variables
-.env
-.env.local
-.env.*.local
-# Database
-*.db
-*.sqlite
-*.sqlite3
-db/migrations/*.sql
-# TypeScript cache
 *.tsbuildinfo
-# Build outputs
-dist/
-build/
-# Test coverage
-coverage/
-.nyc_output/
+
+# Local development credentials and transient auth data
+server/data/
+server/*.tmp
+.env.local
+
+# Isolated browser acceptance reports
+test-results/
+playwright-report/
+
+# Desktop build output and bundled sidecars (node/ffmpeg)
+desktop/target/
+desktop/resources/
+
+# Android local SDK paths and generated artifacts
+android/.gradle/
+android/**/build/
+android/local.properties
+android/**/*.jks
+android/**/*.keystore
+android/**/google-services.json
+desktop/gen/

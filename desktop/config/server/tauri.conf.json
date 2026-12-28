@@ -1,0 +1,2 @@
+{"productName":"Locat Server","version":"1.0.0","identifier":"app.locat.server","build":{"frontendDist":"../../client"},"app":{"windows":[{"visible":false,"title":"Locat Server","width":1150,"height":800}]},"bundle":{"icon":["../../icons/icon.ico"]}}
+

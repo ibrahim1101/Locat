@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <LocatWdkVersion>10.0.28000.3231</LocatWdkVersion>
+    <LocatWdkPackages>$(MSBuildThisFileDirectory)packages</LocatWdkPackages>
+  </PropertyGroup>
+  <Import Project="$(LocatWdkPackages)\Microsoft.Windows.WDK.x64.$(LocatWdkVersion)\build\native\Microsoft.Windows.WDK.x64.props"
+          Condition="'$(Platform)' == 'x64' and Exists('$(LocatWdkPackages)\Microsoft.Windows.WDK.x64.$(LocatWdkVersion)\build\native\Microsoft.Windows.WDK.x64.props')"/>
+  <Import Project="$(LocatWdkPackages)\Microsoft.Windows.SDK.CPP.x64.$(LocatWdkVersion)\build\native\Microsoft.Windows.SDK.cpp.x64.props"
+          Condition="'$(Platform)' == 'x64' and Exists('$(LocatWdkPackages)\Microsoft.Windows.SDK.CPP.x64.$(LocatWdkVersion)\build\native\Microsoft.Windows.SDK.cpp.x64.props')"/>
+  <Import Project="$(LocatWdkPackages)\Microsoft.Windows.SDK.CPP.$(LocatWdkVersion)\build\native\Microsoft.Windows.SDK.cpp.props"
+          Condition="Exists('$(LocatWdkPackages)\Microsoft.Windows.SDK.CPP.$(LocatWdkVersion)\build\native\Microsoft.Windows.SDK.cpp.props')"/>
+</Project>

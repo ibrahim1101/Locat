@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Locat Client</title>
+<style>body{color:#f4f4f6;background:#0d0d12;font:16px system-ui;display:grid;min-height:95vh;place-items:center}main{width:min(440px,90vw)}p{color:#abaab8;line-height:1.6}a,input,button{box-sizing:border-box;border:1px solid #35343e;border-radius:14px;padding:15px;color:inherit;display:block;background:#1c1b22;width:100%;margin:12px 0;text-decoration:none;font:inherit}button,a:hover{background:#ff9143;color:#111;cursor:pointer}small{color:#ff9143;letter-spacing:2px}</style>
+<main><small>LOCAT CLIENT</small><h1>Choose your server</h1><p>Sign in to the host that keeps your account and connects your media sources.</p>
+<a href="http://127.0.0.1:8787/">This PC</a><a href="http://localhost:18787/">Paired Raspberry Pi</a>
+<p>The private Pi connection must be open. Use Locat Server to start the connection on a paired PC.</p>
+<form><label>Another trusted server<input type="url" required placeholder="https://locat.example.com" pattern="https://.*"></label><button>Connect</button></form></main>
+<script src="connect.js"></script></html>

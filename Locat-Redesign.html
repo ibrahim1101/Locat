@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Locat · PC and Android design atlas</title>
+<style>
+:root{color-scheme:dark;--canvas:#101319;--surface:#181d25;--row:#212832;--line:#343d49;--ink:#f3f5f8;--muted:#b7c2d0;--mint:#91efd0;--warn:#ffd08a}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:clamp(18px,4vw,54px)}h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,5vw,58px);line-height:1.05;letter-spacing:-.045em}h2{font-size:25px;letter-spacing:-.025em}p{color:var(--muted)}
+.intro{display:grid;gap:10px;margin-bottom:28px}.eyebrow{font-weight:700;color:var(--mint);font-size:13px}.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0}select,button{font:inherit;color:inherit;background:var(--row);border:1px solid var(--line);border-radius:9px;padding:8px 12px}button{cursor:pointer}button[aria-pressed=true],.primary{background:var(--mint);color:#10251f;border-color:var(--mint);font-weight:700}button:focus-visible,select:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+.comparison{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:20px;align-items:start}.preview{border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}.preview>header{padding:12px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}.app{display:grid;grid-template-columns:130px minmax(0,1fr);min-height:390px}.rail{border-right:1px solid var(--line);padding:16px 10px;display:grid;align-content:start;gap:5px}.brand{padding:5px 9px;font-weight:800}.nav{border:0;background:none;text-align:left;padding:7px 9px;color:var(--muted)}.nav.current{color:var(--mint);background:#253c38}.content{padding:18px;min-width:0}.crumb{font-size:12px;color:var(--muted);margin-bottom:6px}.sub{font-size:13px;margin:3px 0 14px}.action{display:inline-block;padding:7px 11px;border-radius:8px;font-size:12px}.layout{margin-top:16px;display:grid;gap:8px}.item{border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--row);font-size:13px}.item b{display:block}.item small{color:var(--muted);font-size:12px}.layout.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout.split{grid-template-columns:1fr 1.5fr}.layout.split .item:first-child{grid-row:span 2}.layout.player .item:first-child{min-height:132px;background:#0a0f14;border-color:#385057;display:grid;place-content:center;text-align:center}.layout.wallet{grid-template-columns:repeat(2,minmax(0,1fr))}.layout.wallet .item{min-height:86px;background:#263b3b}.layout.flow .item{border-left:3px solid var(--mint)}.layout.health .item:first-child{border-left:3px solid var(--warn)}
+.phone .app{display:block;min-height:360px}.phone .layout{grid-template-columns:1fr}.phone .layout.split .item:first-child{grid-row:auto}.phone .content{padding:16px}.bottom{border-top:1px solid var(--line);padding:7px;display:flex;justify-content:space-around;gap:2px}.bottom .nav{font-size:11px;padding:6px 4px;white-space:nowrap}.design-notes{margin-top:20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.note{padding:14px;border:1px solid var(--line);border-radius:10px}.note p{font-size:14px}.sections{display:grid;gap:18px;margin-top:30px}.sections article{border-top:1px solid var(--line);padding-top:16px}.sections h3{margin-bottom:5px}.sections li{margin-bottom:4px}.map{width:100%;border-collapse:collapse}.map th,.map td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}.map th{color:var(--mint)}.table-wrap{overflow:auto}.map td:nth-child(1){min-width:115px}.map td:nth-child(n+2){min-width:205px}
+@media(max-width:850px){.comparison,.design-notes{grid-template-columns:1fr}.rail{display:none}.app{display:block;min-height:0}}
+</style>
+<main>
+<div class="intro">
+ <div class="eyebrow">Locat redesign proposal</div>
+ <h1>A calmer home for your LAN</h1>
+ <p>Explore every screen as a PC and Android wireframe. Sample labels illustrate layouts. This prototype is separate from the app and connects to no server.</p>
+</div>
+<div class="controls"><label for="page">Screen</label><select id="page"></select></div>
+<div class="comparison" id="previews"></div>
+<div class="design-notes" id="notes"></div>
+<div class="sections">
+ <article><h3>Navigation</h3><p>PC Client gets a collapsible sidebar and keyboard search. Android gets five bottom tabs: Home, Library, Messages, Devices, and More. Files, Remote, Wallet and Settings stay one tap from a tab or shortcut. Server opens directly to Overview, with Libraries, People, Messaging, and Diagnostics in its own navigation.</p></article>
+ <article><h3>Visual direction</h3><p>Use a slate background, readable surface contrast, and mint for primary actions. Amber indicates attention and red indicates danger. Use plain rows for inventories, larger cards for media and wallet items, and full-width forms on phones. Keep mode, server and drive status visible in a compact header.</p></article>
+ <article><h3>Behavior across the app</h3><ul><li>Use named states such as Drive offline, Folder permission needed and Waiting for host approval. Put the next action beside the state.</li><li>Provide labeled touch targets, keyboard focus, text scaling and reduced motion. Keep fixed navigation clear of the Android keyboard and system bars.</li><li>Keep shared folders and private transfers visibly separate. Show a source device beside each item and reveal private values only on request.</li><li>Use loading placeholders that match the eventual layout. Preserve browsing position and selections when navigating back.</li></ul></article>
+ <article><h3>Every screen at a glance</h3><div class="table-wrap"><table class="map"><thead><tr><th>Screen</th><th>PC</th><th>Android</th></tr></thead><tbody id="map"></tbody></table></div></article>
+</div>
+</main>
+<script>
+const pages=[
+['Home','Client','grid','Resume playback','Resume queue|Transfer activity|Devices online|Recent conversations','Two columns with recent activity and a clear resume action.','One priority card above compact activity rows.'],
+['Connect to server','Entry','flow','Connect','Saved servers|Discovery|Enter address manually','Server chooser lists saved and discovered hosts beside connection details.','One server list with a manual address form and native trust prompts.'],
+['Sign in','Entry','flow','Sign in','Selected server|Account fields|Connection or login error','Keep the server identity above the form, with account recovery entry below.','Use a full-width form that stays visible above the keyboard.'],
+['First server setup','Server','flow','Create main admin','Server name|Main admin|Review connection','A single wizard for host setup with a final review.','Show one step at a time with a sticky Next button for authorized admins.'],
+['Search','Client','split','Search Locat','Search and filters|Results by media, files and people|Preview','Keyboard search opens a results pane with quick actions.','Full-screen search with category chips and easily tapped rows.'],
+['Library','Client','grid','Open sources','Cinema|Music|Photos|Continue watching','Tabs preserve media-specific filters and playback position.','Library is a bottom tab with Cinema, Music and Photos at the top.'],
+['Sources','Client and Server','health','Link a folder','Pi Seagate libraries|This device and saved folders|Offline sources and permissions','Group libraries by source device; inspect drive health in a side panel.','A device list with online state and a repair action on each unavailable folder.'],
+['Cinema','Client','grid','Continue watching','Resume row|Poster grid|Source and format filters|Playlists','Give resume and poster browsing the main canvas with filters above.','Two-column poster grid with source chips and filters in a sheet.'],
+['Cinema player','Client','player','Play or pause','Video canvas|Timeline and chapters|Audio, subtitles and quality','Wide video, keyboard shortcuts and a collapsible queue.','Landscape player with large controls and a bottom settings sheet.'],
+['Music','Client','split','Play album','Artists and albums|Track list|Up next','Album or artist browser, tracks, and an optional queue pane.','Library list with a persistent mini-player above navigation.'],
+['Now playing','Client','player','Play or pause','Artwork or track title|Transport controls|Queue and playback modes','An expandable player with a separate queue and Equalizer shortcut.','Full-screen artwork, thumb-friendly transport, and a swipe-up queue.'],
+['Equalizer','Client','split','Apply preset','Frequency curve|Bands and gain|Output presets','Large curve editor with editable value fields and clear reset.','Portrait preset picker and a dedicated full-width curve editor.'],
+['Photos','Client','grid','Browse timeline','Date groups|Albums|Photo grid|Source filter','Dense date-grouped gallery with multi-select and optional details.','Touch grid with pinch density, albums and a source filter sheet.'],
+['Photo viewer and editor','Client','player','Edit photo','Photo canvas|Crop and adjustments|Save copy','Full canvas with an editing pane and undo.','Immersive viewer with editing tools along the bottom.'],
+['Messages','Client','split','New conversation','Inbox and requests|Conversation and composer|Device trust and recovery','Split inbox, chat and optional conversation information.','Inbox opens full-screen threads with a compact trust banner and pinned composer.'],
+['Messaging setup and recovery','Client','flow','Set up messaging','Bind this device|Save or enter recovery key|Confirm trust and history','Guided setup with setup and replacement-device recovery side by side.','One action per screen with explicit key and history status.'],
+['Devices','Client','split','Pair device','Server and account devices|Pairing requests|Device actions and access','Device list with an inspector for sharing, pairing and revocation.','Device rows open details; pairing confirmation gets a full-screen code.'],
+['Files & Drop','Client','split','Send privately','Shared server files|Private inbox and sent|Transfers and queue','Separate Shared, Private and Transfers tabs with a file browser and inspector.','Three tabs with quick file picking, clear recipient and persistent upload progress.'],
+['Share links','Client','list','Create link','Link and target|Expiry and download count|Revoke action','Sortable links with expiry and access shown in the list.','Compact link cards with native sharing and a separate revoke action.'],
+['Remote','Client','split','Connect to a device','Devices and invitations|Start or approve session|Input permissions','Select a host or guest code; approve viewing before choosing input.','Devices and guest codes as a step-through screen with a clear session status.'],
+['Remote session and games','Client','player','Stop session','Shared display|Control mode and link quality|Display switching and controls','Video canvas with a dock for stream, monitor and consent controls.','Landscape stream with collapsible touch controls and a persistent stop action.'],
+['Offline & LAN','Client','health','Retry connection','Connection mode|Server reachability|Available local actions','Show the active connection and distinguish server unreachable from a missing drive.','Show what still works locally and offer one clear reconnect action.'],
+['Vault','Client','flow','Unlock vault','Locked store|Encrypted files|Backup and restore','File table after unlock; backup controls stay in a separate panel.','Full-screen unlock followed by folder rows and native file picking.'],
+['Secrets & Wallet','Client','wallet','Unlock secrets','Credentials and notes|Masked ID and payment cards|Encrypted backup','Tabs for credentials, wallet and backup with a reveal-on-demand detail pane.','Phone-sized Aadhaar, ID and pass cards with masked identifiers and explicit reveal.'],
+['Workspace','Client','grid','Add item','Task boards|Notes|Task detail|Filters','Board and list layouts with a small inspector.','Start with a task list and allow horizontal navigation among board columns.'],
+['Calendar','Client','grid','Create event','Month view|Upcoming agenda|Event detail','Month or week grid with a separate agenda column.','Agenda by default, with a month picker and event detail sheet.'],
+['Automate','Server and Client','list','Create webhook','Rules and webhooks|Last delivery|Delivery details','List enabled automations, latest result and a per-rule history.','Status-first list with paused and failed filters and a details sheet.'],
+['Extensions','Server and Client','list','View extensions','Configured extensions|Setup required|Help and permissions','Display capability, configuration and availability in a compact catalog.','Grouped extension rows with setup steps inside each detail page.'],
+['Server overview','Server','health','View libraries','Service status|Seagate and media scans|Messaging and device activity','A role-specific console focused on services, storage and incidents.','An admin-only summary with readable statuses and links to details.'],
+['Administration','Server','split','Invite user','People and roles|Libraries and access|Server settings','Section navigation for people, libraries and policy, with scoped actions.','Keep risky actions inside individual admin detail screens with confirmation.'],
+['Diagnostics','Server and Client','health','Copy diagnostics','Connectivity|Playback and codecs|Logs and build information','Group actionable checks and export a redacted support snapshot.','Short status rows with expandable technical details.'],
+['Server unavailable','Entry','health','Reconnect','Last selected server|Local features still available|Change server','Return to the server picker or continue locally from one clean screen.','Show retry and server switching above locally available actions.'],
+['Settings','Client','list','Open account settings','Appearance and playback|Privacy and permissions|Messaging and recovery','Searchable categories with settings and explanations in the same pane.','Native-style grouped settings with subpages for deeper controls.'],
+['Profile','Client','flow','Edit profile','Avatar and display name|LC code|Account actions','A simple account page with an explicit edit mode.','Compact profile and copyable LC code; move security to Settings.'],
+['All modules','Client','grid','Find a tool','Pinned tools|Media and Connect|Private tools and system','Searchable secondary tools with user-controlled pins.','Lives under More, with a short pinned list above search and categories.'],
+['Design gallery','Development','grid','Browse components','Buttons and forms|Empty and error states|Accessibility examples','Developer-only route for UI components, densities and states.','Same components at phone widths, including keyboard and large-text layouts.']
+];
+const picker=document.querySelector('#page');
+const safe=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+pages.forEach(([name],index)=>picker.add(new Option(name,String(index))));
+const desktop=[['Home','Home'],['Library','Library'],['Messages','Messages'],['Devices','Devices'],['Files','Files & Drop'],['Remote','Remote'],['More','All modules']];
+const phone=[['Home','Home'],['Library','Library'],['Messages','Messages'],['Devices','Devices'],['More','All modules']];
+const server=[['Overview','Server overview'],['Libraries','Sources'],['People','Administration'],['Messaging','Messaging setup and recovery'],['Diagnostics','Diagnostics']];
+function nav(items,active){
+ return items.map(([label,name])=>'<button class="nav'+(name===active?' current':'')+'" data-page="'+pages.findIndex(page=>page[0]===name)+'">'+safe(label)+'</button>').join('');
+}
+function draw(){
+ const [title,area,pattern,action,items,pc,mobile]=pages[Number(picker.value)];
+ const content='<div class="content"><p class="crumb">'+safe(area)+' · Screen concept</p><h2>'+safe(title)+'</h2><p class="sub">'+safe(title==='Home'?'Connected to Home Pi · sample state':'Illustrative layout')+'</p><span class="action primary">'+safe(action)+'</span><div class="layout '+pattern+'">'+items.split('|').map(item=>'<div class="item"><b>'+safe(item)+'</b></div>').join('')+'</div></div>';
+ const desktopNav=area==='Server'?server:desktop;
+ const deviceNav=area==='Server'?server:phone;
+ document.querySelector('#previews').innerHTML='<section class="preview"><header>PC · '+safe(area)+'</header><div class="app"><nav class="rail" aria-label="PC preview navigation"><span class="brand">Locat</span>'+nav(desktopNav,title)+'</nav>'+content+'</div></section><section class="preview phone"><header>Android · '+safe(area==='Server'?'Admin view':area)+'</header><div class="app">'+content+'</div><nav class="bottom" aria-label="Android preview navigation">'+nav(deviceNav,title)+'</nav></section>';
+ document.querySelector('#notes').innerHTML='<div class="note"><h3>PC layout</h3><p>'+safe(pc)+'</p></div><div class="note"><h3>Android layout</h3><p>'+safe(mobile)+'</p></div>';
+}
+document.querySelector('#map').innerHTML=pages.map(([name,,,,,pc,mobile])=>'<tr><td>'+safe(name)+'</td><td>'+safe(pc)+'</td><td>'+safe(mobile)+'</td></tr>').join('');
+picker.addEventListener('change',draw);
+document.querySelector('#previews').addEventListener('click',event=>{
+ const button=event.target.closest('button[data-page]');
+ if(button){picker.value=button.dataset.page;draw();picker.focus();}
+});
+draw();
+</script>
+</html>

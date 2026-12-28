@@ -1,0 +1,26 @@
+[Unit]
+Description=Locat Server (private, user account)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/locat-server
+ExecStart=/usr/bin/node server/index.mjs
+Environment=LOCAT_HOST=127.0.0.1
+Environment=LOCAT_PORT=18787
+Environment=LOCAT_DATABASE_FILE=%h/.local/share/locat-server/locat.sqlite
+Environment=LOCAT_STATIC_DIR=%h/locat-server/dist
+Environment=LOCAT_FILES_DIR=%h/.local/share/locat-server/SharedFiles
+Environment=LOCAT_PUBLIC_ORIGIN=http://localhost:18787
+Environment=LOCAT_REQUIRE_SETUP=1
+Environment=LOCAT_HOME_KEY=%h/.local/share/locat-server/home-tls/home.key
+Environment=LOCAT_HOME_CERT=%h/.local/share/locat-server/home-tls/home.crt
+Environment=LOCAT_MEDIA_ACCESS_MODE=host
+Environment="LOCAT_MEDIA_AUTHORIZED_ROOTS=/mnt/seagate/Movies:/mnt/seagate/Web Series:/mnt/seagate/Tom and Jerry"
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

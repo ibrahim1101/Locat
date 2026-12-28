@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android network_security_config cannot express CIDR ranges like 192.168.0.0/16.
+  MainActivity.java strictly enforces HTTPS for all public hosts and permits HTTP
+  only for loopback, RFC1918 home LAN (10/8, 172.16/12, 192.168/16), Tailscale
+  CGNAT (100.64/10), and .local / .lan hostnames.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

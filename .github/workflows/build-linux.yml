@@ -1,0 +1,36 @@
+name: Build Linux Desktop Client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, integration/locat-core]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Build web frontend
+        working-directory: .
+        run: |
+          npm ci
+          npm run build
+      - name: Build Linux Tauri bundles (.deb & .AppImage)
+        working-directory: desktop
+        run: |
+          cargo install tauri-cli --locked
+          cargo tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: locat-linux-bundles
+          path: |
+            desktop/target/release/bundle/deb/*.deb
+            desktop/target/release/bundle/appimage/*.AppImage

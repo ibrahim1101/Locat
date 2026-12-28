@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "game-window"
+description = "Request attended control of a foreground game window or an approved desktop and deliver bounded control frames."
+commands.allow = ["game_request","game_frame","game_stop","desktop_request","desktop_frame","desktop_stop","pad_request","pad_frame","pad_stop"]

@@ -1,0 +1,67 @@
+name: Locat virtual gamepad driver
+on:
+  workflow_dispatch:
+  push:
+    branches: [integration/locat-core]
+    paths:
+      - 'desktop/driver/**'
+      - '.github/workflows/locat-gamepad-driver.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop/driver
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+      - uses: actions/cache/restore@v4
+        id: wdk
+        with:
+          path: desktop/driver/packages
+          key: locat-wdk-x64-${{ hashFiles('desktop/driver/packages.config') }}
+      - name: Restore pinned Microsoft WDK and SDK packages
+        if: steps.wdk.outputs.cache-hit != 'true'
+        run: nuget restore packages.config -PackagesDirectory packages -NonInteractive
+      - uses: actions/cache/save@v4
+        if: steps.wdk.outputs.cache-hit != 'true'
+        with:
+          path: desktop/driver/packages
+          key: ${{ steps.wdk.outputs.cache-primary-key }}
+      - name: Compile the x64 kernel driver
+        run: |
+          msbuild LocatGamepad.vcxproj /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off /nologo /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Select the unsigned driver package
+        run: |
+          $package = Get-ChildItem -LiteralPath x64/Release -Recurse -File -Filter LocatGamepad.inf |
+            Where-Object {
+              (Test-Path (Join-Path $_.DirectoryName LocatGamepad.sys)) -and
+              (Test-Path (Join-Path $_.DirectoryName LocatGamepad.cat))
+            } |
+            Select-Object -First 1
+          if (!$package) { throw "WDK did not produce a driver package containing INF, SYS and CAT." }
+          New-Item -ItemType Directory -Path unsigned | Out-Null
+          foreach ($name in 'LocatGamepad.inf','LocatGamepad.sys','LocatGamepad.cat') {
+            $source = Join-Path $package.DirectoryName $name
+            if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination unsigned }
+          }
+          Copy-Item -LiteralPath x64/Release/LocatGamepad.pdb -Destination unsigned
+          Get-ChildItem -LiteralPath unsigned -File | Get-FileHash -Algorithm SHA256 |
+            Select-Object @{Name='File';Expression={Split-Path $_.Path -Leaf}}, Hash |
+            ConvertTo-Json | Set-Content unsigned/sha256.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocatGamepad-x64-unsigned
+          path: desktop/driver/unsigned/
+          if-no-files-found: error

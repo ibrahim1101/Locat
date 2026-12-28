@@ -1,0 +1,2 @@
+{"productName":"Locat Client","version":"1.0.0","identifier":"app.locat.client","build":{"frontendDist":"../../client"},"app":{"windows":[{"title":"Locat Client","width":1250,"height":820}],"security":{"capabilities":[{"identifier":"attended-game","windows":["main"],"local":false,"remote":{"urls":["http://127.0.0.1:8787/*","http://localhost:18787/*"]},"permissions":["game-window"]}],"csp":"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'"}},"bundle":{"icon":["../../icons/icon.ico"]}}
+

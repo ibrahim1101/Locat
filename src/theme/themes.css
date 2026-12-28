@@ -1,0 +1,76 @@
+/* Locat — "Titanium Ember" token sheet.
+   Values are space-separated RGB channels so Tailwind alpha modifiers work.
+   The official Locat logo is never recolored by any theme. */
+
+:root,
+[data-theme="obsidian"] {
+  color-scheme: dark;
+  --canvas: 8 8 10;          /* #08080A deep obsidian */
+  --surface-1: 15 15 18;     /* #0F0F12 smoked carbon */
+  --surface-2: 22 22 26;     /* #16161A elevated graphite */
+  --surface-3: 32 32 38;     /* #202026 brushed slate */
+  --line: 36 36 44;
+  --line-strong: 58 58 70;
+  --ink: 247 247 250;
+  --ink-2: 174 176 186;
+  --ink-3: 118 120 132;
+  --ember: 238 112 46;       /* #EE702E refined burnt ember */
+  --ember-hi: 255 152 84;    /* warm highlight stop */
+  --ember-ink: 18 9 3;
+  --ember-soft: 62 30 16;
+  --titanium: 194 200 210;   /* brushed titanium */
+  --specular: 255 255 255;
+  --ok: 70 210 144;
+  --warn: 242 184 68;
+  --danger: 242 88 88;
+  --info: 96 168 248;
+  --planned: 162 148 232;
+}
+
+[data-theme="graphite"] {
+  color-scheme: dark;
+  --canvas: 16 18 22;
+  --surface-1: 23 25 31;
+  --surface-2: 31 34 42;
+  --surface-3: 42 45 55;
+  --line: 50 53 64;
+  --line-strong: 74 78 92;
+  --ink: 242 243 248;
+  --ink-2: 174 178 190;
+  --ink-3: 124 128 140;
+  --ember: 244 124 58;
+  --ember-hi: 255 162 96;
+  --ember-ink: 20 10 4;
+  --ember-soft: 70 36 20;
+  --titanium: 198 206 218;
+  --specular: 255 255 255;
+  --ok: 78 212 150;
+  --warn: 244 188 76;
+  --danger: 242 96 96;
+  --info: 108 174 248;
+  --planned: 168 156 236;
+}
+
+[data-theme="daylight"] {
+  color-scheme: light;
+  --canvas: 245 243 239;
+  --surface-1: 255 255 255;
+  --surface-2: 248 246 242;
+  --surface-3: 236 233 227;
+  --line: 224 220 214;
+  --line-strong: 198 192 184;
+  --ink: 18 18 22;
+  --ink-2: 78 78 88;
+  --ink-3: 118 118 128;
+  --ember: 208 82 18;
+  --ember-hi: 232 110 42;
+  --ember-ink: 255 249 244;
+  --ember-soft: 252 228 212;
+  --titanium: 92 98 110;
+  --specular: 255 255 255;
+  --ok: 20 142 86;
+  --warn: 168 112 0;
+  --danger: 204 42 42;
+  --info: 34 104 204;
+  --planned: 98 84 184;
+}

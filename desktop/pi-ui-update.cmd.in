@@ -1,0 +1,21 @@
+@echo off
+setlocal
+echo Apply the Locat 1.0.0 interface on your home Pi. The old UI will be backed up.
+choice /C YN /M "Continue"
+if errorlevel 2 exit /b
+if not defined LOCAT_PI_SSH_KEY exit /b 2
+if not defined LOCAT_PI_SSH_HOST exit /b 2
+set "key=%LOCAT_PI_SSH_KEY%"
+set "host=%LOCAT_PI_SSH_HOST%"
+set "ssh=%SystemRoot%\System32\OpenSSH"
+"%ssh%\scp.exe" -i "%key%" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "%~dp0locat-ui.tgz" "%host%:locat-server/ui-@HASH@.tgz"
+if errorlevel 1 goto failed
+"%ssh%\ssh.exe" -i "%key%" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 %host% "set -eu; umask 077; cd ~/locat-server; echo '@HASH@  ui-@HASH@.tgz' | sha256sum -c -; backup=$(mktemp -d ./ui-backup.XXXXXXXX); cp -a dist $backup/previous; mkdir $backup/new; tar -xzf ui-@HASH@.tgz -C $backup/new; test -s $backup/new/index.html; mv $backup/new/index.html $backup/start.html; cp -a $backup/new/. dist/; mv $backup/start.html dist/index.html"
+if errorlevel 1 goto failed
+echo Update complete. Reopen Locat on your devices.
+pause
+exit /b 0
+:failed
+echo Update failed. Check the home network and existing SSH pairing.
+pause
+exit /b 1
