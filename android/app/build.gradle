@@ -10,11 +10,19 @@ android {
         applicationId 'app.locat.android'
         minSdk 26
         targetSdk 35
-        versionCode 10
-        versionName '1.0.0'
+        versionCode 11
+        versionName '1.0.1'
+        manifestPlaceholders = [locatLabel: 'Locat Client', locatScheme: 'locat']
     }
 
     buildTypes {
+        debug {
+            if (project.hasProperty('locatPreview')) {
+                applicationIdSuffix '.preview'
+                versionNameSuffix '-preview'
+                manifestPlaceholders = [locatLabel: 'Locat Preview', locatScheme: 'locat-preview']
+            }
+        }
         release {
             minifyEnabled false
         }

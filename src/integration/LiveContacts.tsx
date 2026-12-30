@@ -31,7 +31,7 @@ function OwnedContacts({accountId}:{accountId:string}){
   const segment=location.pathname.split('/')[2]??'';
   let peerId=segment;
   try{peerId=decodeURIComponent(segment);}catch{/* malformed links cannot match a contact */}
-  const [tab,setTab]=useState<'All'|'Groups'|'Requests'>('All');
+  const [tab,setTab]=useState<'All'|'Friends'|'Groups'|'Requests'>('All');
   const [filter,setFilter]=useState(''),[status,setStatus]=useState('Connecting…');
   const [activity,setActivity]=useState<Record<string,number>>({});
   const [retry,setRetry]=useState(0),lastRetry=useRef(0);
@@ -89,8 +89,8 @@ function OwnedContacts({accountId}:{accountId:string}){
     void api('/api/users/search?q='+encodeURIComponent(value),undefined,control.signal).then(data=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted)setUsers(data.users);}).catch(reason=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted)setError(reason instanceof Error?reason.message:'Discovery failed');}).finally(()=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted){setSearching(false);searchControl.current=null;}});
   }
   const matches=(value:string)=>value.toLowerCase().includes(filter.trim().toLowerCase());
-  const visibleGroups=tab==='Requests'?[]:groups.filter(g=>matches(g.name));
-  const shown=contacts.filter(c=>tab!=='Groups'&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
+  const visibleGroups=tab==='Requests'||tab==='Friends'?[]:groups.filter(g=>matches(g.name));
+  const shown=contacts.filter(c=>tab!=='Groups'&&(tab!=='Friends'||c.status==='accepted')&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
     .sort((a,b)=>(activity[b.user.id]||0)-(activity[a.user.id]||0));
   const acceptedContacts=contacts.filter(c=>c.status==='accepted');
   return <div className="flex h-full min-h-0 min-w-0">
@@ -99,9 +99,9 @@ function OwnedContacts({accountId}:{accountId:string}){
     <div className="space-y-3">
       {handle&&status!=='Connected'&&<Button size="sm" variant="ghost" onClick={()=>setRetry(v=>v+1)}>Retry sync</Button>}
       <SearchField value={filter} onChange={setFilter} placeholder="Search chats"/>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter chats">
-        {(['All','Groups','Requests'] as const).map(item=><button key={item} type="button" aria-pressed={tab===item}
-          className={`rounded-full px-3 py-1.5 text-xs font-semibold ${tab===item?'bg-emerald-700 text-white':'bg-s2 text-ink-2'}`}
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Filter chats">
+        {(['All','Friends','Groups','Requests'] as const).map(item=><button key={item} type="button" aria-pressed={tab===item}
+          className={`rounded-full px-2.5 py-2 text-xs font-semibold ${tab===item?'bg-emerald-700 text-white':'bg-s2 text-ink-2'}`}
           onClick={()=>setTab(item)}>{item}</button>)}
       </div>
       <Sheet open={menuSheet} onClose={()=>setMenuSheet(false)} title="Messages menu" size="sm">

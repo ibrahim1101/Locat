@@ -11,3 +11,9 @@ Node 24 handler tests with a stub database went from 5 failures to 7 passes. Run
 Start scoped Matrix sync on Chats for a bound, active messaging session. Index only authorized direct rooms for the current device session. Use encrypted event times for ordering, without storing plaintext previews. Decode group routes and retry them as groups. Keep the desktop list open alongside the thread and use separate mobile views.
 
 20 focused Node tests passed across gateway, binding, sync, conversation and transfer suites, including inbox authorization assertions. A local jsdom smoke test with stubbed services and child components passed inbox startup, activity sorting, direct navigation and group decoding. Three changed client modules transpiled with esbuild. Full application build, visual review and real paired-device delivery remain unverified. Check PC binding, device trust and history keys separately. The pre-existing direct-send guard can mark devices verified programmatically and needs independent review.
+
+## 2026-12-30 — Android 1.0.1 preview
+
+Separated the preview package and fixed discovery races, Back and scanner handling, notification navigation, folder access recovery and multi-select uploads. Updated server selection and QR visuals. Friends and clipboard improvements are server-delivered. Initial Gradle plugin resolution failed. The preview subsequently built with Gradle 8.9, API 35 and a temporary local dependency cache. APK v2 signature and package identity verified. SHA-256 8cff253559c4d2aa6e94dd917b82a39b1f8f1c24a663da3fe4a946ec58ce8c6c.
+
+15 address checks, four QR lifecycle tests and simulated chat filters and clipboard outcomes passed. Physical phone, real delivery, full web build, background notifications and UI acceptance remain unverified. No deployment.

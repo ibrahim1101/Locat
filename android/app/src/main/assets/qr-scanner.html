@@ -2,20 +2,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Scan Locat QR</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0A0A0B; color: #F3F4F6; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #101D2A; color: #F3F4F6; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
     .wrap { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .frame { position: relative; z-index: 2; width: 240px; height: 240px; border: 3px solid #F97316; border-radius: 22px; box-shadow: 0 0 0 9999px rgba(10,10,11,0.58); }
-    .hud { position: relative; z-index: 3; margin-top: 22px; text-align: center; padding: 0 20px; }
+    .frame { position: relative; z-index: 2; width: min(62vw, 44vh); height: min(62vw, 44vh); border: 3px solid #64E4CE; border-radius: 22px; box-shadow: 0 0 0 9999px rgba(10,10,11,0.58); }
+    .hud { position: relative; z-index: 3; margin-top: 18px; text-align: center; padding: 16px;
+      background: rgba(16,29,42,.86); border: 1px solid #ffffff26; border-radius: 22px;
+      backdrop-filter: blur(14px); max-width: min(92vw, 420px); max-height: 44vh; overflow: auto; }
+    .frame::after { content:""; position:absolute; height:2px; background:#64E4CE; inset:8% 5% auto; box-shadow:0 0 12px #64E4CE; animation:sweep 2.5s ease-in-out infinite alternate; }
+    @keyframes sweep { to { top: 92%; } }
+    @media (prefers-reduced-motion: reduce) { .frame::after { display:none; } }
+    @media (orientation:landscape) { .wrap {flex-direction:row; gap:5vw} .hud {max-width:46vw;max-height:92vh;margin:0} }
     .title { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
     .status { font-size: 13px; color: #D1D5DB; margin: 0 0 16px; }
     .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
     button { border: 1px solid rgba(255,255,255,0.2); background: rgba(22,25,34,0.9); color: #F3F4F6; padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; }
-    button.primary { background: #F97316; border-color: #F97316; color: #0A0A0B; }
+    button.primary { background: #64E4CE; border-color: #64E4CE; color: #101D2A; }
   </style>
 </head>
 <body>
@@ -24,7 +30,7 @@
     <div class="frame"></div>
     <div class="hud">
       <p class="title">Scan Locat QR Code</p>
-      <p class="status" id="status">Point camera at the QR code in Locat</p>
+      <p class="status" id="status" role="status">Point camera at the QR code in Locat</p>
       <div class="actions">
         <button class="primary" onclick="location.href='locat-action://manual'">Enter address</button>
         <button onclick="location.href='locat-action://qr-cancel'">Cancel</button>
@@ -35,6 +41,18 @@
     (async () => {
       const status = document.getElementById('status');
       const video = document.getElementById('cam');
+      let done = false;
+      const stop = () => {
+        done = true;
+        video.srcObject?.getTracks().forEach(track => track.stop());
+        video.srcObject = null;
+      };
+      window.addEventListener('pagehide', stop);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stop();
+        else if (done) location.reload();
+      });
+      document.querySelectorAll('button').forEach(button => button.addEventListener('click',stop,true));
       if (!('BarcodeDetector' in window)) {
         status.textContent = 'Live QR scan unavailable on this WebView. Use Enter address or phone camera.';
         return;
@@ -42,17 +60,17 @@
       try {
         const detector = new BarcodeDetector({ formats: ['qr_code'] });
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        if (done) { stream.getTracks().forEach(track => track.stop()); return; }
         video.srcObject = stream;
         await video.play();
-        let done = false;
+
         const tick = async () => {
           if (done) return;
           try {
             if (video.readyState >= 2) {
               const codes = await detector.detect(video);
-              if (codes.length && codes[0].rawValue) {
-                done = true;
-                stream.getTracks().forEach(t => t.stop());
+              if (!done && codes.length && codes[0].rawValue) {
+                stop();
                 location.href = 'locat-action://qr-result?raw=' + encodeURIComponent(codes[0].rawValue);
                 return;
               }
@@ -62,6 +80,7 @@
         };
         requestAnimationFrame(tick);
       } catch (e) {
+        stop();
         status.textContent = 'Camera permission denied or unavailable.';
       }
     })();

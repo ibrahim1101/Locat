@@ -65,6 +65,23 @@ export function LiveConversation({peerId}:{peerId:string}){
  const [state,setState]=useState<ConversationSnapshot>({transport:'connecting',busy:false,messages:[]}),[error,setError]=useState(''),[draft,setDraft]=useState<ComposerDraft>({text:''}),[forget,setForget]=useState(false),[search,setSearch]=useState(''),[replyQuote,setReplyQuote]=useState<{id:string;authorName:string;excerpt:string}|null>(null);
  const groupTitle=isGroup?(searchParams.get('name')||state.groupName||'Encrypted group'):'Encrypted chat';
  useEffect(()=>{if(!handle)return;let active=true;const session=handle.conversations(),off=session.subscribe(value=>{if(active)setState((isGroup?value.roomId===groupRoomId:value.peer?.accountId===peerId)?value:{...value,peer:undefined,roomId:undefined,messages:[]});});void Promise.resolve().then(async()=>{if(!active)return;try{if(isGroup)await session.openGroup(groupRoomId,groupTitle);else await session.open(peerId);}catch(reason){if(active)setError(reason instanceof Error?reason.message:'Conversation unavailable.');}});return()=>{active=false;off();};},[handle,peerId,isGroup,groupRoomId,groupTitle]);
+ const [copyStatus,setCopyStatus]=useState('');
+ useEffect(()=>{
+  if(!copyStatus)return;
+  const timer=window.setTimeout(()=>setCopyStatus(''),2800);
+  return ()=>window.clearTimeout(timer);
+ },[copyStatus]);
+ async function copyMessage(text:string,chooseChat:boolean){
+  try{
+   await navigator.clipboard.writeText(text);
+   setMsgAction(null);
+   if(chooseChat)navigate('/messages');
+   else setCopyStatus('Message copied');
+  }catch{
+   setMsgAction(null);
+   setCopyStatus('Clipboard unavailable. Select the message text to copy it.');
+  }
+ }
  const [searchOpen,setSearchOpen]=useState(false);
  const log=useRef<HTMLDivElement>(null),follow=useRef(true);
  const lastMessage=state.messages.at(-1);
@@ -95,9 +112,13 @@ export function LiveConversation({peerId}:{peerId:string}){
    </div>
    {msgAction.text&&<Button block variant="ghost" onClick={()=>{setReplyQuote({id:msgAction.id,authorName:msgAction.mine?'You':'Contact',excerpt:msgAction.text!.slice(0,120)});setDraft(old=>({...old,replyToId:msgAction.id}));setMsgAction(null);}}>Reply</Button>}
    {msgAction.text&&<Button block variant="ghost" onClick={()=>{setPinnedText(msgAction.text!.slice(0,120));try{localStorage.setItem('locat-pinned:'+peerId,msgAction.text!.slice(0,120));}catch(err){void err;}setMsgAction(null);}}>Pin to chat</Button>}
-   {msgAction.text&&<Button block variant="ghost" onClick={()=>{void navigator.clipboard?.writeText(msgAction.text!).catch(()=>{});setMsgAction(null);navigate('/messages');}}>Copy &amp; Forward</Button>}
+   {msgAction.text&&<>
+    <Button block variant="ghost" onClick={()=>void copyMessage(msgAction.text!,false)}>Copy</Button>
+    <Button block variant="ghost" onClick={()=>void copyMessage(msgAction.text!,true)}>Copy and choose chat</Button>
+   </>}
   </div>
  )}
 </Sheet>
+{copyStatus&&<p role="status" className="px-4 py-2 text-center text-sm text-ink">{copyStatus}</p>}
 <Composer draft={draft} onDraft={setDraft} onSend={()=>void send()} onCancelContext={()=>{setReplyQuote(null);setDraft(old=>({...old,replyToId:undefined}));}} capabilities={{text:ready&&!state.pendingSend?{enabled:true}:cannot(state.pendingSend?'Review the pending encrypted send first.':state.busy?'Messaging operation in progress.':conversationSendAccepted?'Wait for room synchronization.':'Conversation Send is awaiting built-browser acceptance.'),image:ready&&!state.pendingSend?{enabled:true}:disabled,file:ready&&!state.pendingSend?{enabled:true}:disabled,voice:ready&&!state.pendingSend?{enabled:true}:disabled,location:disabled,gif:disabled,schedule:disabled,video:disabled}} onAttach={()=>{attachInputRef.current?.click();}} onSchedule={()=>{}} onVoice={()=>{void toggleVoiceNote();}}/></section>;
 }
