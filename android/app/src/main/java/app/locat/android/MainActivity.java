@@ -412,7 +412,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootLayout);
 
         WebSettings s = webView.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.1");
+        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.2");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -740,6 +740,15 @@ public class MainActivity extends AppCompatActivity {
                     String saved = prefs.getString(KEY_URL, "");
                     if (restore && !saved.isEmpty()) loadServer(saved);
                     else { webView.loadUrl("about:blank"); startDiscoveryAndRender(); }
+                } else if (isTrustedWebViewOrigin()) {
+                    webView.evaluateJavascript("typeof window.locatBack === 'function' ? window.locatBack() : null", result -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if ("\"exit\"".equals(result)) moveTaskToBack(true);
+                        else if (result == null || "null".equals(result)) {
+                            if (webView.canGoBack()) webView.goBack();
+                            else startDiscoveryAndRender();
+                        }
+                    });
                 } else if (!showingInternalPage && webView.canGoBack()) webView.goBack();
                 else finish();
             }
@@ -1101,7 +1110,7 @@ public class MainActivity extends AppCompatActivity {
         internalScroll.setVisibility(View.VISIBLE);
         internalCard.removeAllViews();
 
-        addBadge("LOCAT  /  ANDROID    ·    1.0.1");
+        addBadge("LOCAT  /  ANDROID    ·    1.0.2");
 
         TextView title = new TextView(this);
         title.setText("Choose your server");
@@ -1150,6 +1159,30 @@ public class MainActivity extends AppCompatActivity {
             internalCard.addView(empty, elp);
         }
 
+        TextView serverHelp = new TextView(this);
+        serverHelp.setText("Full Locat on this phone");
+        serverHelp.setTypeface(null, Typeface.BOLD);
+        serverHelp.setTextColor(primaryText);
+        serverHelp.setTextSize(16);
+        internalCard.addView(serverHelp);
+        TextView instructions = new TextView(this);
+        instructions.setText("Start Locat in Termux first. This server has its own accounts, chats and files. Keep Termux running.");
+        instructions.setTextColor(secondaryText);
+        instructions.setPadding(0, dp(6), 0, dp(10));
+        internalCard.addView(instructions);
+        Button openFull = makeButton("Open full Locat", true);
+        openFull.setOnClickListener(v -> {
+            String local = "http://127.0.0.1:18787";
+            prefs.edit().putString(KEY_URL, local).apply();
+            loadServer(local);
+        });
+        internalCard.addView(openFull);
+        TextView other = new TextView(this);
+        other.setText("Connect to another server");
+        other.setTextColor(primaryText);
+        other.setTypeface(null, Typeface.BOLD);
+        other.setPadding(0, dp(20), 0, dp(10));
+        internalCard.addView(other);
         LinearLayout actions = new LinearLayout(this);
         Button scanBtn = makeButton(isScanning ? "Scanning…" : "Scan Wi-Fi", false);
         scanBtn.setEnabled(!isScanning);
@@ -1185,7 +1218,7 @@ public class MainActivity extends AppCompatActivity {
         hlp.topMargin = dp(16);
 
         TextView hostTitle = new TextView(this);
-        hostTitle.setText("Locat Android Server");
+        hostTitle.setText("Media & file sharing only");
         hostTitle.setTextColor(primaryText);
         hostTitle.setTextSize(15);
         hostTitle.setTypeface(null, Typeface.BOLD);
@@ -1202,7 +1235,7 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout hostActions = new LinearLayout(this);
         hostActions.setOrientation(LinearLayout.HORIZONTAL);
-        Button toggleHostBtn = makeButton(LocatServerService.running ? "Stop Phone Server" : "Start Phone Server", !LocatServerService.running);
+        Button toggleHostBtn = makeButton(LocatServerService.running ? "Stop sharing" : "Share over Wi-Fi", !LocatServerService.running);
         toggleHostBtn.setOnClickListener(v -> {
             if (LocatServerService.running) {
                 Intent stop = new Intent(this, LocatServerService.class);
@@ -1220,7 +1253,7 @@ public class MainActivity extends AppCompatActivity {
         });
         hostActions.addView(toggleHostBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (LocatServerService.running && !LocatServerService.activeUrl.isEmpty()) {
-            Button openHostBtn = makeButton("Open", true);
+            Button openHostBtn = makeButton("Gallery", true);
             openHostBtn.setOnClickListener(v -> loadServer(LocatServerService.activeUrl));
             LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             olp.leftMargin = dp(8);
@@ -1279,7 +1312,9 @@ public class MainActivity extends AppCompatActivity {
         err.setPadding(0, 0, 0, dp(10));
         internalCard.addView(err);
 
-        String hint = reason.contains("ERR_CONNECTION_REFUSED")
+        String hint = url.startsWith("http://127.0.0.1:18787")
+            ? "Open Termux and run locat-start. Leave it running, then tap Retry. Wi-Fi sharing only opens the gallery."
+            : reason.contains("ERR_CONNECTION_REFUSED")
             ? "Nothing is listening on that address yet. Start Locat on your PC or Pi and enable \"Allow home Wi-Fi devices (LAN)\"."
             : "Check that your phone is on the same Wi-Fi or Tailscale network as your Locat server.";
         TextView hintView = new TextView(this);
@@ -1297,7 +1332,7 @@ public class MainActivity extends AppCompatActivity {
             if (!saved.isEmpty()) loadServer(saved);
             else startDiscoveryAndRender();
         });
-        Button findBtn = makeButton("Find servers", false);
+        Button findBtn = makeButton("Switch server", false);
         findBtn.setOnClickListener(v -> startDiscoveryAndRender());
         LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         b1.rightMargin = dp(8);
@@ -1308,6 +1343,7 @@ public class MainActivity extends AppCompatActivity {
         Button edit = makeButton("Edit server address", false);
         edit.setOnClickListener(v -> promptServerUrl(prefs.getString(KEY_URL, "")));
         internalCard.addView(edit);
+
     }
 
     private void promptServerUrl(String current) {

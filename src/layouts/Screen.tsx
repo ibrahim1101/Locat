@@ -18,7 +18,7 @@ export function Screen({ title, subtitle, back, actions, toolbar, children, clas
 }) {
   const nav = useNavigate();
   const user = useSession()?.user;
-  const { notifications } = useLocatNotifications(nav);
+  const { notifications, dismiss } = useLocatNotifications(nav);
   const [notifOpen, setNotifOpen] = useState(false);
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)} data-testid={testId}>
@@ -67,11 +67,13 @@ export function Screen({ title, subtitle, back, actions, toolbar, children, clas
           <p className="py-6 text-center text-sm text-ink-3">No new alerts.</p>
         ) : (
           <div className="space-y-2">
+            <button type="button" className="w-full p-2 text-right text-sm font-semibold text-ink-2" onClick={()=>{dismiss(notifications.map(item=>item.id));setNotifOpen(false);}}>Clear all</button>
             {notifications.map((n) => (
+              <div key={n.id} className="flex items-center gap-2">
               <button
-                key={n.id}
                 type="button"
                 onClick={() => {
+                  dismiss([n.id]);
                   setNotifOpen(false);
                   nav(n.route);
                 }}
@@ -80,6 +82,8 @@ export function Screen({ title, subtitle, back, actions, toolbar, children, clas
                 <span className="text-sm font-bold text-ink">{n.title}</span>
                 <span className="text-xs text-ink-2">{n.body}</span>
               </button>
+              <button type="button" aria-label={`Dismiss ${n.title}`} className="size-11 shrink-0 rounded-full text-lg hover:bg-s2" onClick={()=>dismiss([n.id])}>×</button>
+              </div>
             ))}
           </div>
         )}

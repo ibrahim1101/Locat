@@ -16,13 +16,32 @@ declare global {
   }
 }
 
+// Keep only IDs, never notification bodies. Scope dismissals to this account and tab.
+const fallback = new Map<string, string[]>();
+function readIds(key: string) {
+  try { return new Set<string>(JSON.parse(sessionStorage.getItem(key) || "[]")); }
+  catch { return new Set<string>(fallback.get(key)); }
+}
+function saveIds(key: string, ids: Set<string>) {
+  try { sessionStorage.setItem(key, JSON.stringify([...ids].slice(-300))); }
+  catch { fallback.set(key, [...ids].slice(-300)); }
+}
+
 export function useLocatNotifications(onNavigate?: (route: string) => void) {
   const session = useSession();
   const user = session?.user;
   const adapterMode = session?.adapter?.mode;
   const connMode = session?.connection?.mode;
   const [items, setItems] = useState<LocatNotification[]>([]);
-  const seenRef = useRef<Set<string>>(new Set());
+  const scope = "locat:alerts:" + (user?.id ?? "guest");
+  const [owner, setOwner] = useState(scope);
+  const generation = useRef(0);
+  const dismiss = (ids: string[]) => {
+    const hidden = readIds(scope);
+    for (const id of ids) hidden.add(id);
+    saveIds(scope, hidden);
+    setItems(old => old.filter(item => !hidden.has(item.id)));
+  };
 
   const pushNative = useCallback(
     (item: LocatNotification) => {
@@ -54,10 +73,11 @@ export function useLocatNotifications(onNavigate?: (route: string) => void) {
   const poll = useCallback(async () => {
     if (!user || adapterMode !== "live" || connMode === "local-only") return;
     try {
+      const current = ++generation.current;
       const next: LocatNotification[] = [];
       const [contactsRes, callsRes, transfersRes] = await Promise.all([
         accountRequest("/api/contacts", user.id).catch(() => null),
-        accountRequest("/api/calls/inbox", user.id).catch(() => null),
+        accountRequest("/api/calls", user.id).catch(() => null),
         accountRequest("/api/transfers", user.id).catch(() => null),
       ]);
       const transfers = (transfersRes as { entries?: Array<{ id: string; name: string; incoming: boolean; received: number | null; peer: string }> } | null)?.entries ?? [];
@@ -84,7 +104,7 @@ export function useLocatNotifications(onNavigate?: (route: string) => void) {
           });
         }
       }
-      const calls = (callsRes as { calls?: Array<{ id: string; kind: string; callerId: string; status: string }> } | null)?.calls ?? [];
+      const calls = (callsRes as { incoming?: Array<{ id: string; kind: string; callerId: string; status: string }> } | null)?.incoming ?? [];
       for (const call of calls) {
         if (call.status === "ringing") {
           next.push({
@@ -96,17 +116,27 @@ export function useLocatNotifications(onNavigate?: (route: string) => void) {
           });
         }
       }
-      for (const item of next) {
-        if (!seenRef.current.has(item.id)) {
-          seenRef.current.add(item.id);
+      if (current !== generation.current) return;
+      const hidden = readIds(scope);
+      const seen = readIds(scope + ":seen");
+      const visible = next.filter(item => !hidden.has(item.id));
+      for (const item of visible) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
           pushNative(item);
         }
       }
-      setItems(next);
+      saveIds(scope + ":seen", seen);
+      if (contactsRes && transfersRes && callsRes) {
+        const present = new Set(next.map(item => item.id));
+        saveIds(scope, new Set([...hidden].filter(id => present.has(id))));
+      }
+      setOwner(scope);
+      setItems(visible);
     } catch {
       /* ignore polling errors */
     }
-  }, [user, adapterMode, connMode, pushNative]);
+  }, [user, adapterMode, connMode, pushNative, scope]);
 
   const enabled = Boolean(user && adapterMode === "live" && connMode !== "local-only" && import.meta.env.MODE !== "test");
 
@@ -115,13 +145,15 @@ export function useLocatNotifications(onNavigate?: (route: string) => void) {
     if ("Notification" in window && Notification.permission === "default") {
       void Notification.requestPermission().catch(() => {});
     }
+    const invalidate = () => { generation.current++; };
     const init = setTimeout(() => void poll(), 0);
     const timer = setInterval(() => void poll(), 12000);
     return () => {
+      invalidate();
       clearTimeout(init);
       clearInterval(timer);
     };
   }, [enabled, poll]);
 
-  return { notifications: enabled ? items : [], refreshNotifications: poll };
+  return { notifications: enabled && owner === scope ? items : [], dismiss, refreshNotifications: poll };
 }

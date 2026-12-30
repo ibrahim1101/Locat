@@ -38,3 +38,11 @@ java -cp android/build/address-tests app.locat.android.ServerAddressTest
 ```
 
 On a phone, check a manual connection while discovery is running, scanner cancellation with Back, folder access after revocation, notification taps after process death, multi-select uploads and Android light/dark modes. Check encrypted delivery separately with two authorized devices.
+
+## Full phone server (1.0.2 preview)
+
+The APK includes the WebView client and a separate, optional Wi-Fi gallery. The Node server runs in Termux and serves the same production web build and API as the desktop project. From the repository root run `npm run build` then `bash deploy/android-server/package.sh` to create the installer with the compiled web assets and ws runtime. It needs Termux with Node 24+ including node:sqlite. It installs Node if needed and attempts to install FFmpeg.
+
+Save Locat-Server-1.0.2.sh in Downloads. In Termux run `termux-setup-storage`, allow access, then `bash ~/storage/downloads/Locat-Server-1.0.2.sh`. Create the initial administrator interactively. Select Open full Locat in the preview or open http://127.0.0.1:18787 on that phone. The data directory is ~/.locat-phone/data in Termux private storage. It is independent of the gallery and the PC database. Uninstalling Termux can remove it. To restart, run `locat-start`. Ctrl+C stops the server.
+
+Optional private Wi-Fi testing on a 192.168.x.x network uses `locat-start --lan PHONE_WIFI_IP`. The existing listener limits clients to the same IPv4 /24 and uses port 18443. Compare the SHA-256 certificate fingerprint with the hosting phone. Do not expose the preview to the public internet. The default listener stays local. Android may suspend Termux. Calls need two connected accounts and device permissions. This preview does not implement a background Android calling service.

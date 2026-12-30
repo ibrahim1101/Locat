@@ -931,7 +931,9 @@ if(homeAddress){
  homeConfig=serverConfig({LOCAT_HOST:homeAddress,LOCAT_PORT:'18443',LOCAT_PUBLIC_ORIGIN:'https://'+homeAddress+':18443',LOCAT_TLS_KEY:process.env.LOCAT_HOME_KEY,LOCAT_TLS_CERT:process.env.LOCAT_HOME_CERT,LOCAT_STATIC_DIR:config.staticDir});
 }
 let lanHttpsConfig, lanHttpsServer, lanHttpsRealtime;
-const lanIps = Object.values(networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address);
+let interfaces = {};
+if (config.lanMode) { try { interfaces = networkInterfaces(); } catch { /* Android may restrict network enumeration. */ } }
+const lanIps = Object.values(interfaces).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address);
 const lanTls = (!homeConfig && config.lanMode && !config.secure) ? await readLanTlsPair(dirname(resolve(process.env.LOCAT_DATABASE_FILE ?? "./server/data/locat.sqlite")), lanIps).catch(() => null) : null;
 if (lanTls) {
   config.lanHttpsPort = 18443;

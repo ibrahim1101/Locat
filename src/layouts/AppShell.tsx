@@ -41,15 +41,17 @@ function ServerNoticeStrip() {
   const nav = useNavigate();
   const [banner, setBanner] = useState("");
   const [dismissed, setDismissed] = useState("");
+  const inChats = useLocation().pathname.split("/")[1] === "messages";
+  const [hiddenCall,hideCall]=useState("");
   const [incomingCall, setIncomingCall] = useState<{ id: string; callerName?: string; kind?: string } | null>(null);
   useEffect(() => {
-    if (adapter.mode !== "live" || connection.mode === "local-only" || !user?.id) return;
+    if (inChats || adapter.mode !== "live" || connection.mode === "local-only" || !user?.id) return;
     let active = true;
     const poll = () => {
-      void accountRequest("/api/calls/inbox", user.id)
-        .then((d: { calls?: { id: string; status: string; callerName?: string; kind?: string; callerId?: string }[] }) => {
+      void accountRequest("/api/calls", user.id)
+        .then((d: { incoming?: { id: string; status: string; callerName?: string; kind?: string; callerId?: string }[] }) => {
           if (!active) return;
-          const ring = (d?.calls ?? []).find(c => c.status === "ringing" && c.callerId !== user.id);
+          const ring = (d?.incoming ?? []).find(c => c.status === "ringing" && c.callerId !== user.id);
           setIncomingCall(ring ? { id: ring.id, callerName: ring.callerName, kind: ring.kind } : null);
         })
         .catch(() => {});
@@ -57,7 +59,7 @@ function ServerNoticeStrip() {
     poll();
     const t = window.setInterval(poll, 5000);
     return () => { active = false; window.clearInterval(t); };
-  }, [adapter.mode, connection.mode, user?.id]);
+  }, [adapter.mode, connection.mode, user?.id, inChats]);
   useEffect(() => {
     if (adapter.mode !== "live" || connection.mode === "local-only") return;
     let active = true;
@@ -68,12 +70,13 @@ function ServerNoticeStrip() {
   }, [adapter.mode, connection.mode, user?.id]);
   return (
     <>
-      {incomingCall && user && (
+      {!inChats && incomingCall && incomingCall.id !== hiddenCall && user && (
         <div role="status" className="flex shrink-0 items-center gap-2 bg-ember/15 px-4 py-2 text-xs font-semibold text-ember hairline">
           <PhoneIncoming className="size-4 shrink-0 animate-pulse" aria-hidden />
           <span className="min-w-0 flex-1 truncate">Incoming {incomingCall.kind === "video" ? "video" : "voice"} call from {incomingCall.callerName || "Contact"}</span>
           <Button size="sm" variant="primary" onClick={() => { setIncomingCall(null); nav("/messages"); }}>Open call</Button>
           <Button size="sm" variant="ghost" onClick={() => { const id = incomingCall.id; setIncomingCall(null); void accountRequest("/api/calls/respond", user.id, { id, accept: false }).catch(() => {}); }}>Decline</Button>
+          <IconButton icon={X} label="Hide incoming call" size="sm" onClick={()=>hideCall(incomingCall.id)} />
         </div>
       )}
       {user?.mustChangePassword && (
@@ -122,7 +125,7 @@ export function AppShell() {
   const [railPref, setRail] = useState<boolean | null>(null);
   const [cmd, setCmd] = useState(false);
   const [keys, setKeys] = useState(false);
-  const { prefs } = useSession();
+  const { prefs, user } = useSession();
   const [lastMedia, setLastMedia] = useState("/cinema");
   const nav = useNavigate();
   const mediaRoute = /^\/(cinema|music|photos)/.test(pathname) ? "/" + pathname.split("/")[1] : null;
@@ -150,7 +153,7 @@ export function AppShell() {
       {!compact && <Sidebar rail={rail} onToggle={() => setRail(!rail)} onCommand={() => setCmd(true)} />}
       <div className="flex min-w-0 flex-1 flex-col">
         <ConnectionStrip />
-        <ServerNoticeStrip />
+        <ServerNoticeStrip key={user?.id} />
         <main id="main" className="min-h-0 flex-1" key={`${mod?.id}:${prefs.largeLibraries}`}>
           <Suspense fallback={<Loading />}>
             {mod ? <ModuleGate id={mod.id}><Outlet /></ModuleGate> : <Outlet />}

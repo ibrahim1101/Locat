@@ -12,7 +12,7 @@ import {useMatrixOwner} from './matrixOwnerContext';
 import type {ConversationSnapshot} from './matrixConversationSession';
 // Full native Chromium conversation/security acceptance: workflow 38868622567.
 export const conversationSendAccepted=true;
-export function LiveConversation({peerId}:{peerId:string}){
+export function LiveConversation({peerId,onCall}:{peerId:string;onCall?:(request:{calleeId:string;kind:'audio'|'video'})=>void}){
  const owner=useMatrixOwner(),navigate=useNavigate();const [searchParams]=useSearchParams();const {user}=useSession();const handle=owner?.handle;
  const isGroup=peerId.startsWith('group:'),groupRoomId=isGroup?peerId.slice('group:'.length):'';
  const disappearKey='locat-disappear:'+peerId;
@@ -96,7 +96,7 @@ export function LiveConversation({peerId}:{peerId:string}){
  function exportDecrypted(){const payload={exportedAt:new Date().toISOString(),roomId:state.roomId??null,peer:state.peer?.matrixUserId??null,messages:state.messages.filter(m=>!m.failed).map(m=>({id:m.id,mine:m.mine,text:m.text??'',createdAt:m.createdAt}))};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`locat-chat-${peerId.slice(0,8)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
  const activeMessages=disappearMs>0?state.messages.filter(m=>nowMs-m.createdAt<disappearMs):state.messages;
  const visibleMessages=search.trim()?activeMessages.filter(m=>!m.failed&&(m.text??'').toLowerCase().includes(search.trim().toLowerCase())):activeMessages;
- function startCall(kind:'audio'|'video'){if(!user||isGroup)return;navigate('/messages?calls=1',{state:{startCall:{calleeId:peerId,kind}}});}
+ function startCall(kind:'audio'|'video'){if(!user||isGroup)return;onCall?.({calleeId:peerId,kind});}
  async function contactAction(path:string,payload:object){if(!user)return;try{await accountRequest(path,user.id,payload);setMenuOpen(false);navigate('/messages');}catch(reason){setError(reason instanceof Error?reason.message:'Action failed.');}}
  const chatTitle=isGroup?groupTitle:(peerProfile?.displayName||'Contact');
  const themeBg=chatTheme==='midnight'?'bg-gradient-to-b from-[#0b1324] via-[#090d16] to-canvas':chatTheme==='forest'?'bg-gradient-to-b from-[#0b1912] via-[#09110d] to-canvas':chatTheme==='violet'?'bg-gradient-to-b from-[#170e24] via-[#0e0a15] to-canvas':'mesh';

@@ -1,3 +1,4 @@
+import { useBackLayer } from "../app/back";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneCall, PhoneOff, Video, VideoOff } from "lucide-react";
 import { Badge, Button } from "../ui";
@@ -35,6 +36,10 @@ export function LiveCallsPanel({
   const [incoming, setIncoming] = useState<CallRecord[]>([]);
   const [history, setHistory] = useState<CallRecord[]>([]);
   const [activeCall, setActiveCall] = useState<CallRecord | null>(null);
+  const [compactId, setCompactId] = useState("");
+  const compact = !!activeCall && compactId === activeCall.id;
+  const minimize = () => { if (activeCall) setCompactId(activeCall.id); };
+  useBackLayer(!!activeCall && !compact, minimize);
   const [micMuted, setMicMuted] = useState(false);
   const [camOff, setCamOff] = useState(false);
   const [error, setError] = useState("");
@@ -46,6 +51,12 @@ export function LiveCallsPanel({
   const localStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteStream = useRef<MediaStream | null>(null);
+  useEffect(() => {
+    if (!activeCall) return;
+    if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream.current;
+  }, [activeCall]);
   const signalSeqRef = useRef(0);
   const candidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const mediaGeneration = useRef(0);
@@ -61,7 +72,13 @@ export function LiveCallsPanel({
 
   const cleanupMedia = useCallback(() => {
     mediaGeneration.current++;
-    pcRef.current?.close();
+    if (pcRef.current) {
+      pcRef.current.onconnectionstatechange = null;
+      pcRef.current.ontrack = null;
+      pcRef.current.onicecandidate = null;
+      pcRef.current.close();
+    }
+    remoteStream.current = null;
     pcRef.current = null;
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
@@ -126,6 +143,7 @@ export function LiveCallsPanel({
       }
 
       pc.ontrack = (event) => {
+        remoteStream.current = event.streams[0] ?? null;
         if (remoteVideoRef.current && event.streams[0]) {
           remoteVideoRef.current.srcObject = event.streams[0];
         }
@@ -160,6 +178,7 @@ export function LiveCallsPanel({
     const poll = async () => {
       try {
         const data = (await accountRequest("/api/calls", accountId)) as {
+          active?: CallRecord[];
           incoming?: CallRecord[];
           history?: CallRecord[];
         };
@@ -167,7 +186,7 @@ export function LiveCallsPanel({
         setIncoming(data.incoming ?? []);
         setHistory(data.history ?? []);
         if (!activeCallRef.current) {
-          const ongoing = (data.history ?? []).find((c) => c.status === "active" || c.status === "ringing" && c.callerId === accountId);
+          const ongoing = (data.active ?? []).find((c) => c.status === "active" || c.status === "ringing" && c.callerId === accountId);
           if (ongoing) {
             setActiveCall(ongoing);
             setStatusText(pcRef.current ? "Connecting…" : "Media unavailable on this page. Hang up to start a new call.");
@@ -248,6 +267,11 @@ export function LiveCallsPanel({
     requestedStart.current = pendingStart;
     const req = pendingStart;
     onClearPendingStart();
+    if (activeCallRef.current) {
+      setCompactId("");
+      setError("End the current call before starting another.");
+      return;
+    }
     void (async () => {
       setError("");
       setStatusText("Calling…");
@@ -277,6 +301,7 @@ export function LiveCallsPanel({
         call: CallRecord;
       };
       accepted = true;
+      setIncoming(old => old.filter(item => item.id !== call.id));
       if (!mounted.current) throw new Error("Call setup cancelled.");
       setActiveCall(res.call);
       await setupPeerConnection(res.call, false);
@@ -284,6 +309,7 @@ export function LiveCallsPanel({
       if (accepted) await accountRequest("/api/calls/end", accountId, { id: call.id }).catch(() => {});
       cleanupMedia();
       setActiveCall(null);
+      setStatusText("");
       setError(err instanceof Error ? err.message : "Could not accept call.");
     }
   }
@@ -320,23 +346,30 @@ export function LiveCallsPanel({
     setCamOff(next);
   }
 
+  useEffect(() => {
+    if (activeCall || !statusText || !/^Call .+\.$/.test(statusText)) return;
+    const timer = window.setTimeout(() => setStatusText(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [activeCall, statusText]);
+
   if (!incoming.length && !activeCall && !(showHistory && history.length) && !error && !statusText) {
     return null;
   }
 
   return (
-    <div className="space-y-4 rounded-2xl p-5 surface-card" data-testid="live-calls-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="max-h-[55dvh] shrink-0 overflow-y-auto bg-s1 px-3 py-2 pt-safe" data-testid="live-calls-panel">
+      <div className={compact ? "hidden" : "flex flex-wrap items-center justify-between gap-2"}>
         <div className="flex items-center gap-2">
           <Phone className="size-4 text-ember" />
-          <h2 className="text-base font-bold tracking-tight">Locat Calls (WebRTC)</h2>
+          <h2 className="text-base font-bold tracking-tight">Calls</h2>
         </div>
         {statusText && <Badge tone="ember">{statusText}</Badge>}
+        {activeCall && <Button size="sm" variant="secondary" onClick={minimize}>Minimize</Button>}
       </div>
 
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {error && <div role="alert" className="flex items-center justify-between gap-2 text-sm text-danger">{error}<Button size="sm" variant="ghost" onClick={()=>setError("")}>Dismiss</Button></div>}
 
-      {incoming.map((call) => (
+      {!activeCall && incoming.map((call) => (
         <div key={call.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ember/10 p-4 hairline">
           <div>
             <p className="text-sm font-bold">Incoming {call.kind} call from {contactName(call.callerId)}</p>
@@ -354,12 +387,20 @@ export function LiveCallsPanel({
       ))}
 
       {activeCall && (
-        <div className="space-y-3 rounded-xl bg-s2/70 p-4 hairline">
+        <div>
+          {compact && <div className="flex items-center gap-2">
+            <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-ink" onClick={()=>setCompactId("")}>
+              Return to {activeCall.kind === "video" ? "video" : "voice"} call · {contactName(activeCall.callerId === accountId ? activeCall.calleeId : activeCall.callerId)}
+            </button>
+            <Button size="sm" variant="secondary" onClick={toggleMic}>{micMuted ? "Unmute" : "Mute"}</Button>
+            <Button size="sm" variant="danger" onClick={()=>void hangUp()}>Hang up</Button>
+          </div>}
+          <div className={compact ? "hidden" : "space-y-2 rounded-xl bg-s2/70 p-2"}>
           <p className="text-sm font-semibold">
             {activeCall.kind === "video" ? "Video" : "Voice"} call with{" "}
             {contactName(activeCall.callerId === accountId ? activeCall.calleeId : activeCall.callerId)}
           </p>
-          <div className={activeCall.kind === "video" ? "grid gap-3 sm:grid-cols-2" : "hidden"}>
+          <div className={activeCall.kind === "video" ? "grid grid-cols-2 gap-2" : "hidden"}>
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
             <video ref={localVideoRef} autoPlay muted playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
           </div>
@@ -389,6 +430,7 @@ export function LiveCallsPanel({
             <Button size="sm" variant="danger" icon={PhoneOff} onClick={() => void hangUp()}>
               Hang up
             </Button>
+          </div>
           </div>
         </div>
       )}

@@ -17,3 +17,9 @@ Start scoped Matrix sync on Chats for a bound, active messaging session. Index o
 Separated the preview package and fixed discovery races, Back and scanner handling, notification navigation, folder access recovery and multi-select uploads. Updated server selection and QR visuals. Friends and clipboard improvements are server-delivered. Initial Gradle plugin resolution failed. The preview subsequently built with Gradle 8.9, API 35 and a temporary local dependency cache. APK v2 signature and package identity verified. SHA-256 8cff253559c4d2aa6e94dd917b82a39b1f8f1c24a663da3fe4a946ec58ce8c6c.
 
 15 address checks, four QR lifecycle tests and simulated chat filters and clipboard outcomes passed. Physical phone, real delivery, full web build, background notifications and UI acceptance remain unverified. No deployment.
+
+## 2026-12-30 — Android 1.0.2 preview
+
+Moved live media outside the hidden chat list, kept the current thread and draft mounted, and added compact call controls and app Back handling. Corrected incoming call polling and added per-account session dismissal for alerts. The full web server now has a self-extracting Termux distribution. The separate Wi-Fi gallery keeps its original function. The main listener uses loopback on 18787 and optional same-subnet HTTPS uses 18443.
+
+The production build passed after removing a duplicate button attribute. 337 frontend and 164 backend tests passed. Simulated call tests checked audio and video stream retention and release. APK signature verified against 1.0.1 preview. A Linux installer smoke test created a fresh admin and verified login, API requests, the messages route and persistence after restart. A physical Android test, LAN TLS pairing, background operation, and two-device WebRTC and encryption acceptance remain pending. No deployment.

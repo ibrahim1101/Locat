@@ -14,16 +14,11 @@ export function LiveContacts(){const {user}=useSession();return user?<OwnedConta
 function OwnedContacts({accountId}:{accountId:string}){
   const navigate=useNavigate(),location=useLocation();const owner=useMatrixOwner();
   const [removing,setRemoving]=useState<User|null>(null),[contacts,setContacts]=useState<Contact[]>([]),[blocked,setBlocked]=useState<User[]>([]),[query,setQuery]=useState(''),[users,setUsers]=useState<User[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[searching,setSearching]=useState(false);
-  const [groups,setGroups]=useState<{roomId:string;name:string;memberCount:number}[]>([]),[groupSheet,setGroupSheet]=useState(false),[groupName,setGroupName]=useState(''),[groupMembers,setGroupMembers]=useState<string[]>([]),[menuSheet,setMenuSheet]=useState(false),[showCalls,setShowCalls]=useState(()=>new URLSearchParams(window.location.search).get('calls')==='1');
+  const [groups,setGroups]=useState<{roomId:string;name:string;memberCount:number}[]>([]),[groupSheet,setGroupSheet]=useState(false),[groupName,setGroupName]=useState(''),[groupMembers,setGroupMembers]=useState<string[]>([]),[menuSheet,setMenuSheet]=useState(false);
   type CallHistoryRow = {id:string;callerId:string;calleeId:string;kind:'audio'|'video';status:string;createdAt:number};
   const [callHistory,setCallHistory]=useState<CallHistoryRow[]|null>(null);
-  const call = location.state?.startCall;
-  const pendingCall = call && typeof call.calleeId === 'string' && /^[a-f0-9]{32}$/.test(call.calleeId) &&
-    (call.kind === 'audio' || call.kind === 'video') ? call : null;
-  const clearPendingCall = useCallback(() => {
-    setShowCalls(true);
-    navigate(location.pathname + location.search, {replace:true,state:null});
-  }, [location.pathname, location.search, navigate]);
+  const [pendingCall,startCall]=useState<{calleeId:string;kind:'audio'|'video'}|null>(null);
+  const clearPendingCall=useCallback(()=>startCall(null),[]);
   function toggleCallHistory(){
    if(callHistory!==null){setCallHistory(null);return;}
    void fetch('/api/calls',{credentials:'same-origin'}).then(r=>r.ok?r.json() as Promise<{calls?:CallHistoryRow[];history?:CallHistoryRow[]}>:null).then(d=>{const rows=d?.history??d?.calls;setCallHistory(Array.isArray(rows)?rows.slice(0,8):[]);}).catch(()=>{setCallHistory([]);});
@@ -93,7 +88,9 @@ function OwnedContacts({accountId}:{accountId:string}){
   const shown=contacts.filter(c=>tab!=='Groups'&&(tab!=='Friends'||c.status==='accepted')&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
     .sort((a,b)=>(activity[b.user.id]||0)-(activity[a.user.id]||0));
   const acceptedContacts=contacts.filter(c=>c.status==='accepted');
-  return <div className="flex h-full min-h-0 min-w-0">
+  return <div className="flex h-full min-h-0 min-w-0 flex-col">
+    <LiveCallsPanel accountId={accountId} contacts={contacts.map(c=>({id:c.user.id,displayName:c.user.displayName}))} pendingStart={pendingCall} onClearPendingStart={clearPendingCall} showHistory={false}/>
+    <div className="flex min-h-0 min-w-0 flex-1">
     <aside className={`h-full min-w-0 w-full lg:block lg:w-[35%] lg:min-w-[320px] lg:max-w-[430px] lg:border-r lg:border-line ${peerId?'hidden':''}`}>
     <Screen title="Chats" subtitle={handle?status:'Messaging off'} actions={<div className="flex items-center gap-1"><InfoTip title="Private Messages" body="Search by username or LC code, choose a contact, or open the 3-dots menu for groups, calls, and settings." /><IconButton icon={MoreVertical} label="Chat menu" onClick={()=>setMenuSheet(true)} /></div>}>
     <div className="space-y-3">
@@ -107,7 +104,7 @@ function OwnedContacts({accountId}:{accountId:string}){
       <Sheet open={menuSheet} onClose={()=>setMenuSheet(false)} title="Messages menu" size="sm">
         <div className="space-y-2">
           {owner?.handle&&acceptedContacts.length>=2&&<Button block variant="secondary" icon={Users} onClick={()=>{setMenuSheet(false);setGroupName('');setGroupMembers([]);setGroupSheet(true);}}>New encrypted group</Button>}
-          <Button block variant="ghost" onClick={()=>{setMenuSheet(false);setShowCalls(v=>!v);toggleCallHistory();}}>Call manager &amp; recent calls</Button>
+          <Button block variant="ghost" onClick={()=>{setMenuSheet(false);toggleCallHistory();}}>Call manager &amp; recent calls</Button>
           <Button block variant="ghost" disabled={busy||loading} onClick={()=>{setMenuSheet(false);void refresh();}}>Refresh contacts</Button>
           <Button block variant="ghost" onClick={()=>{setMenuSheet(false);navigate('/settings');}}>Messaging &amp; security settings</Button>
         </div>
@@ -115,7 +112,7 @@ function OwnedContacts({accountId}:{accountId:string}){
       {!owner?.handle && (
         <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 surface-card"><span className="text-xs font-medium text-ink-2">Encrypted messaging is off</span><Button size="sm" variant="primary" className="shrink-0" onClick={()=>navigate('/settings')}>Enable</Button></div>
       )}
-      <LiveCallsPanel accountId={accountId} contacts={contacts.map(c=>({id:c.user.id,displayName:c.user.displayName}))} pendingStart={pendingCall} onClearPendingStart={clearPendingCall} showHistory={showCalls || !!pendingCall}/>
+
 <details><summary className="cursor-pointer py-2 text-sm font-semibold text-ember">Add a contact</summary>      <form onSubmit={search} className="flex flex-wrap gap-2"><SearchField className="min-w-0 flex-1" value={query} onChange={setQuery} placeholder="Exact username or LC code" /><Button variant="primary" type="submit" aria-label="Find contact" className="shrink-0" disabled={busy}>Find</Button></form></details>
       {error && <p className="rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger hairline" role="alert">{error}</p>}
       {users.map(user => <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5 surface-card"><span className="text-sm font-semibold">{user.displayName} · <span className="font-mono text-xs text-ink-3">{user.username ? "@" + user.username : user.lcCode}</span></span><Button size="sm" variant="primary" disabled={busy} onClick={() => void operation("/api/contacts/request", { userId: user.id })}>Add</Button></div>)}
@@ -140,7 +137,7 @@ function OwnedContacts({accountId}:{accountId:string}){
                         {missed ? "Missed" : call.callerId === accountId ? "Outgoing" : "Incoming"} {call.kind} · {new Date(call.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
-                    <Button size="sm" variant="secondary" onClick={() => navigate(location.pathname + location.search, {replace:true,state:{startCall:{calleeId:peerId,kind:call.kind}}})}>Call back</Button>
+                    <Button size="sm" variant="secondary" onClick={() => startCall({calleeId:peerId,kind:call.kind})}>Call back</Button>
                   </div>
                 );
               })}
@@ -237,11 +234,12 @@ function OwnedContacts({accountId}:{accountId:string}){
       </form>
     </Sheet>
   </Screen></aside>
-    {peerId?<div className="h-full min-w-0 flex-1"><LiveConversation key={peerId} peerId={peerId}/></div>:
+    {peerId?<div className="h-full min-w-0 flex-1"><LiveConversation key={peerId} peerId={peerId} onCall={startCall}/></div>:
       <div className="hidden flex-1 flex-col items-center justify-center gap-3 bg-s1 text-center lg:flex">
         <Users className="size-10 text-ember" aria-hidden/>
         <h2 className="text-xl font-bold">Locat Chats</h2>
         <p className="text-sm text-ink-3">Choose a conversation to start messaging.</p>
       </div>}
+    </div>
   </div>;
 }
