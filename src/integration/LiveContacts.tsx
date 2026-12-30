@@ -28,7 +28,49 @@ function OwnedContacts({accountId}:{accountId:string}){
    if(callHistory!==null){setCallHistory(null);return;}
    void fetch('/api/calls',{credentials:'same-origin'}).then(r=>r.ok?r.json() as Promise<{calls?:CallHistoryRow[];history?:CallHistoryRow[]}>:null).then(d=>{const rows=d?.history??d?.calls;setCallHistory(Array.isArray(rows)?rows.slice(0,8):[]);}).catch(()=>{setCallHistory([]);});
   }
-  useEffect(()=>{if(!owner?.handle)return;let active=true;void owner.handle.listGroups().then(g=>{if(active)setGroups(g);}).catch(()=>{});return()=>{active=false;};},[owner?.handle]);
+  const segment=location.pathname.split('/')[2]??'';
+  let peerId=segment;
+  try{peerId=decodeURIComponent(segment);}catch{/* malformed links cannot match a contact */}
+  const [tab,setTab]=useState<'All'|'Groups'|'Requests'>('All');
+  const [filter,setFilter]=useState(''),[status,setStatus]=useState('Connecting…');
+  const [activity,setActivity]=useState<Record<string,number>>({});
+  const [retry,setRetry]=useState(0),lastRetry=useRef(0);
+  const handle=owner?.handle;
+  const inThread=!!peerId;
+  useEffect(()=>{
+    let active=true,loadingIndex=false,failed=false;
+    let direct:{peerId:string;roomId:string}[]=[];
+    function update(){
+      if(!active||!handle)return;
+      const sync=handle.syncStatus();
+      setStatus(failed?'Sync unavailable':sync==='SYNCING'||sync==='PREPARED'?'Connected':sync==='ERROR'?'Reconnecting…':'Connecting…');
+      const next=Object.fromEntries(direct.map(row=>[row.peerId,handle.activity(row.roomId)]));
+      setActivity(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
+    }
+    async function refreshIndex(){
+      if(!active||!handle||loadingIndex)return;
+      loadingIndex=true;
+      try{
+        const index=await handle.listInbox();
+        if(!active)return;
+        direct=index.direct;
+        setGroups(index.groups);
+        failed=false;
+      }catch{failed=true;direct=[];if(active)setGroups([]);}
+      finally{loadingIndex=false;update();}
+    }
+    void Promise.resolve().then(()=>{
+      if(!active)return;
+      if(!handle){setGroups([]);setActivity({});return;}
+      const force=retry!==lastRetry.current;
+      lastRetry.current=retry;
+      if(!inThread||force)void handle.startInbox(force).catch(()=>{if(active)setStatus('Sync unavailable');});
+      void refreshIndex();
+    });
+    const tick=setInterval(update,2000),indexTimer=setInterval(refreshIndex,30000);
+    window.addEventListener('focus',refreshIndex);
+    return()=>{active=false;clearInterval(tick);clearInterval(indexTimer);window.removeEventListener('focus',refreshIndex);};
+  },[handle,inThread,retry]);
   const lifetime=useRef(new AbortController()),listControl=useRef<AbortController|null>(null),searchControl=useRef<AbortController|null>(null),listGeneration=useRef(0),searchGeneration=useRef(0),operationBusy=useRef(false);
   const api=useCallback((path:string,payload?:object,signal?:AbortSignal)=>accountRequest(path,accountId,payload,signal?AbortSignal.any([lifetime.current.signal,signal]):lifetime.current.signal),[accountId]);
   const refresh=useCallback(async()=>{
@@ -46,10 +88,22 @@ function OwnedContacts({accountId}:{accountId:string}){
   function search(event:FormEvent){event.preventDefault();if(operationBusy.current)return;searchControl.current?.abort();const control=new AbortController(),version=++searchGeneration.current;searchControl.current=control;setError('');setUsers([]);const value=query.trim();if(!value){setSearching(false);return;}setSearching(true);
     void api('/api/users/search?q='+encodeURIComponent(value),undefined,control.signal).then(data=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted)setUsers(data.users);}).catch(reason=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted)setError(reason instanceof Error?reason.message:'Discovery failed');}).finally(()=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted){setSearching(false);searchControl.current=null;}});
   }
-  const peerId=location.pathname.split('/')[2];if(peerId)return <LiveConversation key={peerId} peerId={peerId}/>;
+  const matches=(value:string)=>value.toLowerCase().includes(filter.trim().toLowerCase());
+  const visibleGroups=tab==='Requests'?[]:groups.filter(g=>matches(g.name));
+  const shown=contacts.filter(c=>tab!=='Groups'&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
+    .sort((a,b)=>(activity[b.user.id]||0)-(activity[a.user.id]||0));
   const acceptedContacts=contacts.filter(c=>c.status==='accepted');
-  return <Screen title="Messages" subtitle={owner?.handle?'Encrypted · Active':'Tap Settings to enable'} actions={<div className="flex items-center gap-1"><InfoTip title="Private Messages" body="Search by username or LC code, tap an active contact above, or open the 3-dots menu for groups, calls, and settings." /><IconButton icon={MoreVertical} label="Chat menu" onClick={()=>setMenuSheet(true)} /></div>}>
-    <div className="mx-auto max-w-3xl space-y-4">
+  return <div className="flex h-full min-h-0 min-w-0">
+    <aside className={`h-full min-w-0 w-full lg:block lg:w-[35%] lg:min-w-[320px] lg:max-w-[430px] lg:border-r lg:border-line ${peerId?'hidden':''}`}>
+    <Screen title="Chats" subtitle={handle?status:'Messaging off'} actions={<div className="flex items-center gap-1"><InfoTip title="Private Messages" body="Search by username or LC code, choose a contact, or open the 3-dots menu for groups, calls, and settings." /><IconButton icon={MoreVertical} label="Chat menu" onClick={()=>setMenuSheet(true)} /></div>}>
+    <div className="space-y-3">
+      {handle&&status!=='Connected'&&<Button size="sm" variant="ghost" onClick={()=>setRetry(v=>v+1)}>Retry sync</Button>}
+      <SearchField value={filter} onChange={setFilter} placeholder="Search chats"/>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter chats">
+        {(['All','Groups','Requests'] as const).map(item=><button key={item} type="button" aria-pressed={tab===item}
+          className={`rounded-full px-3 py-1.5 text-xs font-semibold ${tab===item?'bg-emerald-700 text-white':'bg-s2 text-ink-2'}`}
+          onClick={()=>setTab(item)}>{item}</button>)}
+      </div>
       <Sheet open={menuSheet} onClose={()=>setMenuSheet(false)} title="Messages menu" size="sm">
         <div className="space-y-2">
           {owner?.handle&&acceptedContacts.length>=2&&<Button block variant="secondary" icon={Users} onClick={()=>{setMenuSheet(false);setGroupName('');setGroupMembers([]);setGroupSheet(true);}}>New encrypted group</Button>}
@@ -62,29 +116,11 @@ function OwnedContacts({accountId}:{accountId:string}){
         <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 surface-card"><span className="text-xs font-medium text-ink-2">Encrypted messaging is off</span><Button size="sm" variant="primary" className="shrink-0" onClick={()=>navigate('/settings')}>Enable</Button></div>
       )}
       <LiveCallsPanel accountId={accountId} contacts={contacts.map(c=>({id:c.user.id,displayName:c.user.displayName}))} pendingStart={pendingCall} onClearPendingStart={clearPendingCall} showHistory={showCalls || !!pendingCall}/>
-      <form onSubmit={search} className="flex flex-wrap gap-2"><SearchField className="min-w-0 flex-1" value={query} onChange={setQuery} placeholder="Exact username or LC code" /><Button variant="primary" type="submit" aria-label="Find contact" className="shrink-0" disabled={busy}>Find</Button></form>
-      {acceptedContacts.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink-3">Contacts</p>
-          <div className="flex gap-3 overflow-x-auto pb-1">
-            {acceptedContacts.map(c => (
-              <button
-                key={c.user.id}
-                type="button"
-                onClick={() => navigate('/messages/' + c.user.id)}
-                className="flex w-14 shrink-0 flex-col items-center gap-1 text-center"
-              >
-                <Avatar name={c.user.displayName || 'L'} size={48} />
-                <span className="w-full truncate text-[11px] font-medium text-ink-2">{c.user.displayName?.split(' ')[0] || 'Locat'}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+<details><summary className="cursor-pointer py-2 text-sm font-semibold text-ember">Add a contact</summary>      <form onSubmit={search} className="flex flex-wrap gap-2"><SearchField className="min-w-0 flex-1" value={query} onChange={setQuery} placeholder="Exact username or LC code" /><Button variant="primary" type="submit" aria-label="Find contact" className="shrink-0" disabled={busy}>Find</Button></form></details>
       {error && <p className="rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger hairline" role="alert">{error}</p>}
       {users.map(user => <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5 surface-card"><span className="text-sm font-semibold">{user.displayName} · <span className="font-mono text-xs text-ink-3">{user.username ? "@" + user.username : user.lcCode}</span></span><Button size="sm" variant="primary" disabled={busy} onClick={() => void operation("/api/contacts/request", { userId: user.id })}>Add</Button></div>)}
       {loading&&<p role="status" className="py-6 text-center text-sm text-ink-3">Loading chats…</p>}{searching&&<p role="status" className="text-sm text-ink-3">Finding accounts…</p>}
-      {!loading&&!contacts.length&&!groups.length && <StateView kind="empty" title="No chats yet" body="Find someone by username or LC code above." />}
+      {!loading&&!filter.trim()&&tab==="All"&&!contacts.length&&!groups.length && <StateView kind="empty" title="No chats yet" body="Find someone by username or LC code above." />}
       {callHistory !== null && (
         <div className="space-y-2">
           <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-ink-3">Recent Calls</h2>
@@ -112,10 +148,10 @@ function OwnedContacts({accountId}:{accountId:string}){
           )}
         </div>
       )}
-      {groups.length > 0 && (
+      {visibleGroups.length > 0 && (
         <div className="space-y-2">
           <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-ink-3">Encrypted Groups</h2>
-          {groups.map(g => (
+          {visibleGroups.map(g => (
             <button
               key={g.roomId}
               type="button"
@@ -132,20 +168,21 @@ function OwnedContacts({accountId}:{accountId:string}){
           ))}
         </div>
       )}
-      <div className="space-y-2">{contacts.map(contact => {
+      {!loading&&(filter.trim()||tab!=='All')&&!shown.length&&!visibleGroups.length&&<p role="status">No matching chats</p>}
+      <div className="space-y-2">{shown.map(contact => {
         const accepted = contact.status === "accepted";
         return (
-          <div key={contact.user.id} className="flex items-center gap-3 rounded-2xl p-3.5 surface-card surface-card-interactive">
+          <div key={contact.user.id} className={`flex items-center gap-2 border-b border-line px-2 py-3 hover:bg-s2 ${peerId===contact.user.id?"bg-s2":""}`}>
             <button
               type="button"
               disabled={!accepted || busy}
               onClick={() => { if (accepted) navigate('/messages/' + contact.user.id); }}
               className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
             >
-              <Avatar name={contact.user.displayName} size={44} presence={accepted ? "online" : undefined} />
+              <Avatar name={contact.user.displayName} size={44}  />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[15px] font-bold text-ink">{contact.user.displayName}</p>
-                <p className="truncate font-mono text-xs text-ink-3">{contact.user.username ? "@" + contact.user.username : contact.user.lcCode}</p>
+                <p className="truncate font-mono text-xs text-ink-3">{activity[contact.user.id] ? "Encrypted message" : contact.user.username ? "@" + contact.user.username : contact.user.lcCode}</p>
               </div>
             </button>
             {contact.status === "pending" && contact.direction === "incoming" && (
@@ -165,9 +202,9 @@ function OwnedContacts({accountId}:{accountId:string}){
                 type="button"
                 aria-label={`Open chat with ${contact.user.displayName}`}
                 onClick={() => navigate('/messages/' + contact.user.id)}
-                className="grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-s3 hover:text-ink"
+                className="grid h-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-s3 hover:text-ink"
               >
-                <ChevronRight className="size-4" aria-hidden />
+                {activity[contact.user.id]?<time className="text-xs">{new Date(activity[contact.user.id]).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>:<ChevronRight className="size-4" aria-hidden />}
               </button>
             )}
           </div>
@@ -199,5 +236,12 @@ function OwnedContacts({accountId}:{accountId:string}){
         <Button type="submit" variant="primary" block disabled={busy || !groupName.trim() || groupMembers.length < 2}>Create encrypted group</Button>
       </form>
     </Sheet>
-  </Screen>;
+  </Screen></aside>
+    {peerId?<div className="h-full min-w-0 flex-1"><LiveConversation key={peerId} peerId={peerId}/></div>:
+      <div className="hidden flex-1 flex-col items-center justify-center gap-3 bg-s1 text-center lg:flex">
+        <Users className="size-10 text-ember" aria-hidden/>
+        <h2 className="text-xl font-bold">Locat Chats</h2>
+        <p className="text-sm text-ink-3">Choose a conversation to start messaging.</p>
+      </div>}
+  </div>;
 }
