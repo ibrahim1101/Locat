@@ -80,12 +80,13 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_URL = "server_url";
     private static final String MULTICAST_GROUP = "239.255.77.77";
     private static final int MULTICAST_PORT = 48787;
-    private int surfaceColor = 0xFF101D2A;
-    private int cardColor = 0xD91B2E3F;
-    private int cardBorder = 0x409DDEDA;
-    private int accentColor = 0xFF64E4CE;
+    private String mode="home";
+    private int surfaceColor = 0xFF09090B;
+    private int cardColor = 0xF0111114;
+    private int cardBorder = 0x40B78768;
+    private int accentColor = 0xFFF47832;
     private int primaryText = 0xFFF3F4F6;
-    private int secondaryText = 0xFFB4CAD2;
+    private int secondaryText = 0xFFB7B2B0;
     private int errorText = 0xFFFCA5A5;
 
     private static class DiscoveredServer {
@@ -137,6 +138,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean homePage() {
         String url = webView.getUrl();
         String saved = prefs != null ? prefs.getString(KEY_URL, "") : "";
+        if("offline".equals(mode)&&offlineRoot!=null&&url!=null&&url.startsWith(LOCAL+"/"))return true;
         if (url == null || saved == null || saved.isEmpty()) return false;
         String base = saved.endsWith("/") ? saved.substring(0, saved.length() - 1) : saved;
         return url.equals(base) || url.startsWith(base + "/");
@@ -365,18 +367,6 @@ public class MainActivity extends AppCompatActivity {
         android.content.IntentFilter filter = new android.content.IntentFilter("app.locat.android.MEDIA_ACTION");
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(mediaActionReceiver, filter);
-        boolean light = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-            == android.content.res.Configuration.UI_MODE_NIGHT_NO;
-        if (light) {
-            surfaceColor = 0xFFEAF3F5;
-            cardColor = 0xDDFFFFFF;
-            cardBorder = 0x4092ACB5;
-            primaryText = 0xFF132D39;
-            secondaryText = 0xFF415968;
-            accentColor = 0xFF006D62;
-            errorText = 0xFF942B34;
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
         getWindow().setStatusBarColor(surfaceColor);
         getWindow().setNavigationBarColor(surfaceColor);
 
@@ -392,7 +382,7 @@ public class MainActivity extends AppCompatActivity {
         internalScroll = new ScrollView(this);
         internalScroll.setFillViewport(true);
         internalScroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            light ? new int[]{0xFFC7EFE8, surfaceColor, 0xFFD9E0FA} : new int[]{0xFF164548, surfaceColor, 0xFF212944}));
+            new int[]{0xff341a11,surfaceColor,0xff100d0c}));
 
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
@@ -412,7 +402,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootLayout);
 
         WebSettings s = webView.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.4");
+        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.6");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -470,7 +460,7 @@ public class MainActivity extends AppCompatActivity {
             @JavascriptInterface
             public void requestPermission() {
                 mainHandler.post(() -> {
-                    if (!isTrustedWebViewOrigin()) return;
+                    if (!isTrustedWebViewOrigin() && !("offline".equals(mode)&&homePage())) return;
                     if (hasMediaReadPermission()) {
                         dispatchMediaPermResult(true);
                     } else {
@@ -497,6 +487,7 @@ public class MainActivity extends AppCompatActivity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (request != null && request.getUrl() != null) {
                     Uri u = request.getUrl();
+                    if("offline.locat.invalid".equals(u.getHost()))return offlineResource(u,request.isForMainFrame());
                     if ("appassets.androidplatform.net".equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/locat-media/")) {
                         WebResourceResponse mediaResp = serveLocalMediaUri(u.getPath());
                         if (mediaResp != null) return mediaResp;
@@ -515,6 +506,7 @@ public class MainActivity extends AppCompatActivity {
                 String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
                 if ("locat-action".equals(scheme)) {
                     String host = uri.getHost();
+                    if("modes".equals(host)){screen("home",null);return true;}
                     if ("scan-remote-qr".equals(host)) {
                         scanningRemoteQr = true;
                         launchQrScanner();
@@ -573,6 +565,7 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                if(clearNavigation&&url!=null&&url.equals(view.getUrl())&&!url.equals("about:blank")){webView.clearHistory();clearNavigation=false;}
                 if (pickingServer || url == null || !url.equals(view.getUrl())) return;
                 cancelLoadTimeout();
                 if (loadFailed) return;
@@ -731,6 +724,11 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if(showingInternalPage){
+                    if(mode.equals("home")&&pickingServer)finish();
+                    else screen(mode.equals("db")?"server":"home",null);
+                    return;
+                }
                 if (pendingLoadTimeout != null) {
                     cancelLoadTimeout();
                     webView.stopLoading();
@@ -744,7 +742,7 @@ public class MainActivity extends AppCompatActivity {
                 } else if (isTrustedWebViewOrigin()) {
                     webView.evaluateJavascript("typeof window.locatBack === 'function' ? window.locatBack() : null", result -> {
                         if (isFinishing() || isDestroyed()) return;
-                        if ("\"exit\"".equals(result)) moveTaskToBack(true);
+                        if ("\"exit\"".equals(result)) screen("home",null);
                         else if (result == null || "null".equals(result)) {
                             if (webView.canGoBack()) webView.goBack();
                             else startDiscoveryAndRender();
@@ -755,22 +753,32 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        if(getIntent().getBooleanExtra("manage_host",false)){startDiscoveryAndRender();return;}
+        if(getIntent().getBooleanExtra("manage_host",false)){screen("server",null);return;}
         String deepUrl = extractConnectUrl(getIntent());
         if (deepUrl != null && isAllowedUrl(deepUrl)) {
             prefs.edit().putString(KEY_URL, deepUrl).apply();
             loadServer(deepUrl);
             return;
         }
-        String saved = prefs.getString(KEY_URL, null);
-        if (PhoneHostService.ORIGIN.equals(saved) && hasHost()) {
-            if(getSharedPreferences("phone-host",MODE_PRIVATE).getBoolean("stopped",false))startDiscoveryAndRender();
-            else launchHost(null);
-        } else if (saved == null || saved.isEmpty() || !isAllowedUrl(saved)) {
-            startDiscoveryAndRender();
-        } else {
-            loadServer(notificationTarget(saved, getIntent()));
+        String saved=prefs.getString(KEY_URL,"");
+        android.content.SharedPreferences flags=getSharedPreferences("phone-host",MODE_PRIVATE);
+        boolean resume=hasHost()&&!flags.getBoolean("stopped",true)&&PhoneHostService.url==null&&!PhoneHostService.starting&&new java.io.File(getFilesDir(),"accounts/locat.sqlite").isFile();
+        if(resume){
+            try{startForegroundService(new Intent(this,PhoneHostService.class));}
+            catch(Exception ignored){screen("server","Tap Start to resume hosting.");return;}
         }
+        if(getIntent().getBooleanExtra("host_inbox",false)){openHostInbox();return;}
+        if(getIntent().hasExtra("locat_route")&&isAllowedUrl(saved)){
+            if(PhoneHostService.ORIGIN.equals(saved))launchHost(null);
+            else loadServer(notificationTarget(saved,getIntent()));
+        }else screen("home",resume?"Resuming on this phone. Wi-Fi sharing stays off.":null);
+    }
+
+    private void openHostInbox(){
+        if(PhoneHostService.url==null){screen("server",null);return;}
+        mode="server";
+        prefs.edit().putString(KEY_URL,PhoneHostService.ORIGIN).apply();
+        loadServer(PhoneHostService.ORIGIN+"/messages");
     }
 
     private String notificationTarget(String base, Intent intent) {
@@ -783,7 +791,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if(intent.getBooleanExtra("manage_host",false)){startDiscoveryAndRender();return;}
+        if(intent.getBooleanExtra("manage_host",false)){screen("server",null);return;}
+        if(intent.getBooleanExtra("host_inbox",false)){openHostInbox();return;}
+        if(Intent.ACTION_MAIN.equals(intent.getAction())){screen("home",null);return;}
         String route = intent != null ? intent.getStringExtra("locat_route") : null;
         if (route != null && route.startsWith("/")) {
             String base = prefs.getString(KEY_URL, "");
@@ -912,7 +922,11 @@ public class MainActivity extends AppCompatActivity {
         internalCard.removeAllViews();
 
         addBadge("LOCAT");
-
+        if(mode.equals("offline")||url.startsWith("Processing local")){
+            line(mode.equals("offline")?"Opening device library…":"Processing local backup…",20,primaryText);
+            waves();
+            return;
+        }
         TextView title = new TextView(this);
         title.setText("Connecting to server…");
         title.setTextColor(primaryText);
@@ -977,11 +991,11 @@ public class MainActivity extends AppCompatActivity {
                     showConnectingPage("Processing local backup…");
                     new Thread(()->{
                         String resultText;
-                        try{PhoneArchive.run(getApplicationContext(),uri,restore,secret);resultText=restore?"Server restored. Sign in again.":"Encrypted backup saved.";}
+                        try{PhoneArchive.run(getApplicationContext(),uri,restore,secret);if(!restore)getSharedPreferences("phone-host",MODE_PRIVATE).edit().putLong("lastBackup",System.currentTimeMillis()).apply();resultText=restore?"Server restored. Sign in again.":"Encrypted backup saved.";}
                         catch(Exception e){resultText="Backup operation failed. Check password, file, storage, server status and the 64 MiB limit.";}
                         finally{PhoneHostService.snapshot=false;}
                         final String message=resultText;
-                        mainHandler.post(()->{if(!isDestroyed())showPickerPage(visibleServers,false,message);});
+                        mainHandler.post(()->{if(!isDestroyed()&&MainActivity.this.mode.equals("db"))showPickerPage(visibleServers,false,message);});
                     },"phone-backup").start();
                 }).show();
         });
@@ -1061,10 +1075,12 @@ public class MainActivity extends AppCompatActivity {
             showConnectionError(url.split("#",2)[0], "Timed out waiting for server response (12s).");
         };
         mainHandler.postDelayed(pendingLoadTimeout, 12_000);
+        if(mode.equals("client")&&!url.contains("#")&&!url.contains("?")&&!url.startsWith(PhoneHostService.ORIGIN))prefs.edit().putString("lastClient",url).apply();
         webView.loadUrl(url);
     }
 
     private void startDiscoveryAndRender() {
+        mode="client";
         final int generation = ++scanGeneration;
         showPickerPage(new ArrayList<>(), true, null);
 
@@ -1131,7 +1147,7 @@ public class MainActivity extends AppCompatActivity {
         badge.setTextColor(accentColor);
         badge.setTextSize(11);
         badge.setTypeface(null, Typeface.BOLD);
-        badge.setBackground(roundedBox(0x1F64E4CE, 0x4D64E4CE, 99));
+        badge.setBackground(roundedBox(0x1FF47832, 0x4DF47832, 99));
         badge.setPadding(dp(10), dp(4), dp(10), dp(4));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(12);
@@ -1187,6 +1203,117 @@ public class MainActivity extends AppCompatActivity {
         internalCard.animate().alpha(1f).translationY(0).setDuration(210).start();
     }
 
+    private static final String LOCAL="https://offline.locat.invalid";
+    private boolean clearNavigation;
+    private volatile java.io.File offlineRoot;
+
+    private WebResourceResponse offlineResource(Uri uri,boolean page){
+        try{
+            java.io.File root=offlineRoot;
+            if(root==null)throw new java.io.IOException();
+            String path=page?"index.html":uri.getPath().substring(1);
+            java.io.File f=new java.io.File(root,path);
+            if(!f.getCanonicalPath().startsWith(root.getCanonicalPath()+"/")||!f.isFile())throw new java.io.IOException();
+            String mime=page?"text/html":path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".woff2")?"font/woff2":path.endsWith(".wasm")?"application/wasm":"image/png";
+            java.util.Map<String,String> headers=new java.util.HashMap<>();
+            headers.put("Cache-Control","no-store");
+            headers.put("Content-Security-Policy","default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; connect-src 'self' blob: http://127.0.0.1:*; font-src 'self' data:; frame-src 'none'");
+            return new WebResourceResponse(mime,null,200,"OK",headers,new java.io.FileInputStream(f));
+        }catch(Exception ignored){return new WebResourceResponse("text/plain","UTF-8",404,"Offline",java.util.Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));}
+    }
+    private void offline(){
+        mode="offline";
+        final int generation=++scanGeneration;
+        showConnectingPage("Opening device library…");
+        new Thread(()->{
+            try{
+                offlineRoot=new java.io.File(PhoneHostService.install(this),"dist");
+                mainHandler.post(()->{if(!isDestroyed()&&generation==scanGeneration)loadServer(LOCAL+"/home");});
+            }catch(Exception ex){mainHandler.post(()->{if(!isDestroyed()&&generation==scanGeneration)screen("home","Device library unavailable. Check free space.");});}
+        },"offline-assets").start();
+    }
+    private void screen(String next,String notice){
+        ++scanGeneration;
+        mode=next;
+        pickingServer=false;
+        clearNavigation=true;
+        webView.stopLoading();
+        webView.loadUrl("about:blank");
+        showPickerPage(new ArrayList<>(),false,notice);
+        internalScroll.scrollTo(0,0);
+    }
+    private void line(String text,int size,int color){
+        TextView label=new TextView(this);label.setText(text);label.setTextColor(color);
+        label.setTextSize(size);label.setPadding(0,dp(4),0,dp(12));
+        if(size>=18)label.setTypeface(null,Typeface.BOLD);
+        internalCard.addView(label);
+    }
+    private void option(String name,String detail,View.OnClickListener click){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(roundedBox(0xff181719,0x42ed712f,18));row.setPadding(dp(16),dp(16),dp(16),dp(16));
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);
+        TextView title=new TextView(this);title.setText(name);title.setTypeface(null,Typeface.BOLD);title.setTextSize(19);title.setTextColor(primaryText);
+        TextView note=new TextView(this);note.setText(detail);note.setTextSize(13);note.setTextColor(secondaryText);note.setPadding(0,dp(4),0,0);
+        copy.addView(title);copy.addView(note);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=new TextView(this);arrow.setText("↗");arrow.setTextColor(accentColor);arrow.setTextSize(22);row.addView(arrow);
+        row.setOnClickListener(click);row.setFocusable(true);
+        row.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40ff7829),null,roundedBox(-1,0,18)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);internalCard.addView(row,lp);
+    }
+    private void waves(){
+        View art=new View(this){
+            final android.graphics.Paint brush=new android.graphics.Paint(1);
+            final android.graphics.Path wave=new android.graphics.Path();
+            @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)invalidate();}
+            @Override protected void onDraw(android.graphics.Canvas canvas){
+                boolean animate=android.animation.ValueAnimator.areAnimatorsEnabled()&&hasWindowFocus();
+                double phase=animate?android.os.SystemClock.uptimeMillis()/1650.0:0;
+                brush.setStyle(android.graphics.Paint.Style.STROKE);
+                brush.setStrokeWidth(dp(1));
+                for(int k=0;k<12;k++){
+                    brush.setColor(accentColor);brush.setAlpha(42+k*13);wave.reset();
+                    for(int j=0;j<=96;j++){
+                        double t=j/96.0;
+                        float y=(float)(getHeight()*(.48+.17*Math.sin(t*6.28+phase+k*.15)+.10*Math.sin(t*11-phase)+(k-5)*.027));
+                        float x=(float)(t*getWidth());if(j==0)wave.moveTo(x,y);else wave.lineTo(x,y);
+                    }
+                    canvas.drawPath(wave,brush);
+                }
+                if(animate)postInvalidateDelayed(48);
+            }
+        };
+        internalCard.addView(art,new LinearLayout.LayoutParams(-1,dp(88)));
+    }
+    private void database(){
+        java.io.File dir=new java.io.File(getFilesDir(),"accounts");
+        line("Server storage",22,primaryText);
+        for(String name:new String[]{"locat.sqlite","matrix-local.sqlite"}){
+            long size=new java.io.File(dir,name).length()+new java.io.File(dir,name+"-wal").length();
+            line((name.startsWith("matrix")?"Messaging":"Locat")+"   ·   "+android.text.format.Formatter.formatFileSize(this,size),15,primaryText);
+        }
+        line(android.text.format.Formatter.formatFileSize(this,getFilesDir().getUsableSpace())+" available on phone",13,secondaryText);
+        long last=getSharedPreferences("phone-host",MODE_PRIVATE).getLong("lastBackup",0);
+        line(last==0?"No backup saved from this installation":"Last export  ·  "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(last)),13,secondaryText);
+        boolean exists=dir.exists();
+        boolean busy=PhoneHostService.starting||PhoneHostService.url!=null||PhoneHostService.snapshot;
+        if(busy)line("Stop the server before database checks or backup.",14,accentColor);
+        if(exists&&!busy){
+            Button check=makeButton("Check database integrity",false);
+            check.setOnClickListener(v->{
+                if(PhoneHostService.snapshot||PhoneHostService.starting||PhoneHostService.url!=null)return;
+                PhoneHostService.snapshot=true;check.setEnabled(false);
+                new Thread(()->{
+                    boolean ok=PhoneArchive.verify(getApplicationContext());
+                    PhoneHostService.snapshot=false;
+                    mainHandler.post(()->{if(!isDestroyed()&&mode.equals("db"))screen("db",ok?"SQLite integrity checks passed.":"Check failed or unavailable. Keep your existing backup.");});
+                },"database-check").start();
+            });internalCard.addView(check);
+        }
+        Button backup=makeButton(exists?"Save encrypted backup":"Restore encrypted backup",true);
+        backup.setEnabled(!busy);backup.setAlpha(busy?.4f:1f);backup.setOnClickListener(v->chooseBackup());internalCard.addView(backup);
+        line("Encrypted .locatdb  ·  64 MiB limit. Restore into an empty server only. Export chat history keys separately in Settings.",13,secondaryText);
+    }
+
     private Button makeButton(String label, boolean primary) {
         Button btn = new Button(this);
         btn.setText(label);
@@ -1196,6 +1323,8 @@ public class MainActivity extends AppCompatActivity {
         btn.setTextColor(primary ? surfaceColor : primaryText);
         btn.setBackground(roundedBox(primary ? accentColor : surfaceColor, primary ? 0 : cardBorder, 12));
         btn.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);
+        spacing.bottomMargin=dp(9);btn.setLayoutParams(spacing);
         return btn;
     }
 
@@ -1211,36 +1340,38 @@ public class MainActivity extends AppCompatActivity {
         internalScroll.setVisibility(View.VISIBLE);
         internalCard.removeAllViews();
 
-        addBadge("LOCAT  /  ANDROID    ·    1.0.4");
-
-        TextView title = new TextView(this);
-        title.setText("Choose your server");
-        title.setTextColor(primaryText);
-        title.setTextSize(22);
-        title.setTypeface(null, Typeface.BOLD);
-        internalCard.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("Connect to a Locat server running on your PC, Raspberry Pi, or Tailscale network.");
-        sub.setTextColor(secondaryText);
-        sub.setTextSize(13);
-        sub.setPadding(0, dp(6), 0, dp(16));
-        internalCard.addView(sub);
-
+        boolean home=mode.equals("home"),client=mode.equals("client");
+        if(!home){
+            Button back=makeButton(mode.equals("db")?"‹   Server":"‹   All modes",false);
+            back.setOnClickListener(v->screen(mode.equals("db")?"server":"home",null));
+            internalCard.addView(back);
+        }
+        addBadge(home?"ON DEVICE    /    1.0.6":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
         if (notice != null && !notice.isEmpty()) {
             TextView err = new TextView(this);
             err.setText(notice);
-            err.setTextColor(errorText);
+            err.setTextColor(primaryText);
             err.setTextSize(12);
-            err.setBackground(roundedBox(0x1FEF4444, 0x40EF4444, 10));
+            err.setBackground(roundedBox(0x1FF47832, 0x40F47832, 10));
             err.setPadding(dp(12), dp(10), dp(12), dp(10));
             LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             elp.bottomMargin = dp(12);
             internalCard.addView(err, elp);
         }
 
-        String savedAddress = prefs.getString(KEY_URL, "");
-        if (isAllowedUrl(savedAddress)) addServerRow("Last server", savedAddress, "Saved");
+        if(home){
+            line("Locat",36,primaryText);
+            waves();
+            option("Server",PhoneHostService.url!=null?"Running  ·  Manage server":"Host on this phone",v->screen("server",null));
+            option("Client","Join another server",v->{mode="client";startDiscoveryAndRender();});
+            option("Offline","Browse media on this device",v->offline());
+            return;
+        }
+        if(mode.equals("db")){database();return;}
+        if(client){
+        line("Client",24,primaryText);
+        String savedAddress = prefs.getString("lastClient",prefs.getString(KEY_URL, ""));
+        if (!PhoneHostService.ORIGIN.equals(savedAddress)&&isAllowedUrl(savedAddress)) addServerRow("Last server", savedAddress, "Saved");
         for (DiscoveredServer s : servers) {
             if (s.url.equals(savedAddress)) continue;
             addServerRow(s.name, s.url, s.tls ? "HTTPS" : "Home Wi-Fi");
@@ -1260,8 +1391,9 @@ public class MainActivity extends AppCompatActivity {
             internalCard.addView(empty, elp);
         }
 
+        }else{
         TextView serverHelp = new TextView(this);
-        serverHelp.setText("Full Locat on this phone");
+        serverHelp.setText("Server");
         serverHelp.setTypeface(null, Typeface.BOLD);
         serverHelp.setTextColor(primaryText);
         serverHelp.setTextSize(16);
@@ -1269,7 +1401,7 @@ public class MainActivity extends AppCompatActivity {
         TextView instructions = new TextView(this);
         boolean embedded=hasHost(), running=PhoneHostService.url!=null;
         instructions.setText(embedded ? (running ? "Running · "+(PhoneHostService.lan==null?"This phone only":PhoneHostService.lan)
-            : "Host chats and calls without a PC. This app has its own accounts and data. Wi-Fi sharing is optional.")
+            : "Stopped  ·  Choose who can connect.")
             : "Start Locat in Termux first. Keep Termux running.");
         instructions.setTextColor(secondaryText);
         instructions.setPadding(0, dp(6), 0, dp(10));
@@ -1305,7 +1437,7 @@ public class MainActivity extends AppCompatActivity {
                 stop.setOnClickListener(v->{
                     prefs.edit().remove(KEY_URL).apply();
                     stopService(new Intent(this,PhoneHostService.class));
-                    mainHandler.postDelayed(()->showPickerPage(visibleServers,false,"Server stopped."),400);
+                    mainHandler.postDelayed(()->{if(!isDestroyed()&&pickingServer&&mode.equals("server"))screen("server",null);},400);
                 });
                 internalCard.addView(stop);
             }else{
@@ -1324,12 +1456,12 @@ public class MainActivity extends AppCompatActivity {
                     showPickerPage(visibleServers,false,"Join a private 192.168.x.x Wi-Fi network first.");
                 });
                 internalCard.addView(share);
-                Button backup=makeButton(new java.io.File(getFilesDir(),"accounts").exists()?"Save encrypted backup":"Restore encrypted backup",false);
-                backup.setOnClickListener(v->chooseBackup());
-                internalCard.addView(backup);
             }
+            option("Database","Storage, integrity and encrypted backups",v->screen("db",null));
         }
-        Button openFull = makeButton(embedded?"Open existing Termux server":"Open full Locat", !embedded);
+        }
+        if(client){
+        Button openFull = makeButton("Open existing Termux server",false);
         openFull.setOnClickListener(v -> {
             String local = "http://127.0.0.1:18787";
             prefs.edit().putString(KEY_URL, local).apply();
@@ -1349,7 +1481,7 @@ public class MainActivity extends AppCompatActivity {
         Button qrBtn = makeButton("Scan QR", false);
         qrBtn.setOnClickListener(v -> launchQrScanner());
         Button manualBtn = makeButton("Enter address", true);
-        manualBtn.setOnClickListener(v -> promptServerUrl(prefs.getString(KEY_URL, "")));
+        manualBtn.setOnClickListener(v -> promptServerUrl(prefs.getString("lastClient","")));
         actions.setOrientation(LinearLayout.VERTICAL);
         for (Button button : new Button[]{manualBtn, qrBtn, scanBtn}) {
             LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1357,6 +1489,7 @@ public class MainActivity extends AppCompatActivity {
             actions.addView(button, row);
         }
         internalCard.addView(actions);
+        }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             Button notifications = makeButton("Allow Locat notifications", false);
             notifications.setOnClickListener(v -> {
@@ -1369,6 +1502,7 @@ public class MainActivity extends AppCompatActivity {
             internalCard.addView(notifications);
         }
 
+        if(client)return;
         LinearLayout hostBox = new LinearLayout(this);
         hostBox.setOrientation(LinearLayout.VERTICAL);
         hostBox.setBackground(roundedBox(surfaceColor, cardBorder, 14));

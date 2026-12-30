@@ -56,3 +56,11 @@ Schema 27 adds recipient-bound limited-view ciphertext for direct chat. Matrix c
 
 Fixed initial menu test failures and backup verifier manifest mismatch. Typecheck, lint, production build, signature v2/v3 and zip alignment checked. The ZIP matches the APK. Extracted phone core served ready and UI on loopback under desktop Node. Physical installation, biometric prompts, album/codec support, incoming call audio and multi-device Matrix require device acceptance.
 Final test:all passed 346 UI and 169 server tests, including a concurrent last-view API request and restart persistence.
+
+## 2026-12-31 · Locat 1.0.6 · Android version code 16
+
+Keep app.locat.android.fresh, the locat-fresh deep link and the signing identity from Fresh 1.0.5. The visible label is Locat. The phone debug build uses LOCAT_KEY_DIR (or the external workspace keys directory) for fresh.jks and pass. Never commit those files. Keep a secure backup of the signing material. Android cannot combine the older Client and Phone sandboxes. The APK uses compiled Java via ECJ and D8, refreshed dist and server code, and existing Android dependencies, manifest template, resources and ARM64 runtime. Verify the v2 and v3 signatures and compare the signer SHA-256 with 6fdced6c5b2d1a4b386e452be14e96172bbc1fa599211bdb08aac92de7143b59.
+
+The mode launcher separates hosting, joining and a bundled offline library. Back from the root returns to modes. The server stays independent of navigation. An installation can interrupt the service. A running flag and an existing Locat database allow a phone-only restart on normal launch. Re-enable Wi-Fi manually. Database controls report SQLite plus WAL sizes, free space, last encrypted export and read-only quick checks. Backup and restore require a stopped host. Restore only into an empty location. Server snapshots exclude local device keys.
+
+Web production build, lint, 346 UI tests and 169 server tests passed. The offline bundle opened Cinema after dismissing onboarding in mobile Chromium. Extracted Node core passed two launches and SQLite quick checks using a temporary database. Android compilation issues with picker scopes were corrected. Hardware update, sharing, service lifecycle, notification routing and media permissions await Android acceptance.

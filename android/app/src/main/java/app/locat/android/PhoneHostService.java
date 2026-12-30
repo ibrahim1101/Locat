@@ -42,7 +42,7 @@ public final class PhoneHostService extends Service {
         Intent stop=new Intent(this,PhoneHostService.class).setAction("STOP");
         int flags=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
         return new Notification.Builder(this,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Locat Phone").setContentText(message).setOngoing(true)
+            .setContentTitle("Locat").setContentText(message).setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this,ID,new Intent(this,MainActivity.class).putExtra("manage_host",true),flags))
             .addAction(new Notification.Action.Builder(null,"Stop server",PendingIntent.getService(this,ID,stop,flags)).build()).build();
     }
@@ -127,7 +127,7 @@ public final class PhoneHostService extends Service {
                     if("LOCAT_MESSAGE".equals(line)&&!visible&&!stopping){
                         NotificationManager manager=getSystemService(NotificationManager.class);
                         if(manager.areNotificationsEnabled()){
-                            Intent inbox=new Intent(this,MainActivity.class).putExtra("locat_route","/messages");
+                            Intent inbox=new Intent(this,MainActivity.class).putExtra("host_inbox",true);
                             manager.notify(ID+1,new Notification.Builder(this,"locat_new_chat")
                                 .setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Locat")
                                 .setContentText("New message").setAutoCancel(true)

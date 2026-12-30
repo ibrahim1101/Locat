@@ -27,15 +27,17 @@ async function loadSession(): Promise<LiveSessionSnapshot|null> {
   return {authStatus:result.status,user:result.status==='ready'?view(result.user):null,connection:{...disconnected,server:'connected'}};
 }
 
+const standalone = window.location.origin === "https://offline.locat.invalid";
 export function LiveLocatRoot({ platform }: { platform: PlatformInfo }) {
   const nav = useNavigate();
-  const [session, setSession] = useState<LiveSessionSnapshot>({ authStatus: "loading", user: null, connection: disconnected });
+  const [session, setSession] = useState<LiveSessionSnapshot>(standalone ? {authStatus:"local",user:null,connection:{mode:"local-only",server:"not-configured",pendingOutbox:0}} : { authStatus: "loading", user: null, connection: disconnected });
   const [appLocked, setAppLocked] = useState(false);
   const [appLockRev, setAppLockRev] = useState(0);
   const sessionMode = useRef(session.authStatus);
   useEffect(() => { sessionMode.current = session.authStatus; }, [session.authStatus]);
   const refresh = useCallback(async () => { const snapshot=await loadSession();if(snapshot)setSession(snapshot);else setSession(old=>({...old,connection:{...old.connection,server:'unreachable'}})); }, []);
   useEffect(() => {
+    if(standalone)return;
     let active = true;
     void loadSession().then(snapshot => { if (active && sessionMode.current !== "local") setSession(snapshot??{authStatus:"signedOut",user:null,connection:{...disconnected,server:"unreachable"}}); });
     return () => { active = false; };
@@ -170,6 +172,7 @@ export function LiveLocatRoot({ platform }: { platform: PlatformInfo }) {
       },
       signOut: async () => {
         if (sessionMode.current === "local") {
+          if(standalone){window.location.href="locat-action://modes";return {status:"ok",value:undefined};}
           setSession({ authStatus: "signedOut", user: null, connection: disconnected });
           return { status: "ok", value: undefined };
         }

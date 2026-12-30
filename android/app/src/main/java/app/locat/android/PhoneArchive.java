@@ -19,6 +19,22 @@ final class PhoneArchive {
             out.write(buffer,0,n);
         }
     }
+    static boolean verify(Context context){
+        Process child=null;
+        try{
+            File data=new File(context.getFilesDir(),"accounts");
+            String lib=context.getApplicationInfo().nativeLibraryDir;
+            ProcessBuilder worker=new ProcessBuilder(lib+"/liblocatnode.so","-e",
+                "const {DatabaseSync}=require('node:sqlite');for(const f of ['locat.sqlite','matrix-local.sqlite']){if(f.startsWith('matrix')&&!require('node:fs').existsSync(f))continue;const db=new DatabaseSync(f,{readOnly:true});db.exec('PRAGMA trusted_schema=OFF');if(db.prepare('PRAGMA quick_check').get().quick_check!=='ok')process.exitCode=1;db.close()}")
+                .directory(data);
+            worker.environment().put("LD_LIBRARY_PATH",lib);
+            worker.environment().put("TMPDIR",context.getCacheDir().getAbsolutePath());
+            worker.environment().put("HOME",data.getAbsolutePath());
+            child=worker.start();
+            return child.waitFor(60,TimeUnit.SECONDS)&&child.exitValue()==0;
+        }catch(Exception failure){return false;}
+        finally{if(child!=null&&child.isAlive())child.destroyForcibly();}
+    }
     static void run(Context ctx,Uri uri,boolean restore,String password)throws Exception{
         Process old=PhoneHostService.hostProcess;
         if(old!=null&&old.isAlive())throw new IOException("Stop the server first");

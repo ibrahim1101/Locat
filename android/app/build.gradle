@@ -11,9 +11,9 @@ android {
         applicationId 'app.locat.android'
         minSdk 26
         targetSdk 35
-        versionCode 15
-        versionName '1.0.5'
-        manifestPlaceholders = [locatLabel: 'Locat Client', locatScheme: 'locat']
+        versionCode 16
+        versionName '1.0.6'
+        manifestPlaceholders = [locatLabel: 'Locat', locatScheme: 'locat']
     }
 
     if (project.hasProperty('phoneHost')) {
@@ -24,12 +24,24 @@ android {
         if (!file('build/phone/assets/locat-core.zip').isFile()) throw new GradleException('Run deploy/android-server/embed.py after the web build.')
     }
 
+    signingConfigs {
+        if (project.hasProperty('phoneHost')) {
+            phoneUpdate {
+                def keyDir = file(System.getenv('LOCAT_KEY_DIR') ?: '../../../keys')
+                storeFile new File(keyDir, 'fresh.jks')
+                storePassword new File(keyDir, 'pass').text.trim()
+                keyAlias 'fresh'
+                keyPassword storePassword
+            }
+        }
+    }
     buildTypes {
         debug {
             if (project.hasProperty('phoneHost')) {
+                signingConfig signingConfigs.phoneUpdate
                 applicationIdSuffix '.fresh'
                 versionNameSuffix '-phone'
-                manifestPlaceholders = [locatLabel: 'Locat Fresh', locatScheme: 'locat-fresh']
+                manifestPlaceholders = [locatLabel: 'Locat', locatScheme: 'locat-fresh']
             } else if (project.hasProperty('locatPreview')) {
                 applicationIdSuffix '.preview'
                 versionNameSuffix '-preview'
