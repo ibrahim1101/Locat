@@ -23,3 +23,13 @@ Separated the preview package and fixed discovery races, Back and scanner handli
 Moved live media outside the hidden chat list, kept the current thread and draft mounted, and added compact call controls and app Back handling. Corrected incoming call polling and added per-account session dismissal for alerts. The full web server now has a self-extracting Termux distribution. The separate Wi-Fi gallery keeps its original function. The main listener uses loopback on 18787 and optional same-subnet HTTPS uses 18443.
 
 The production build passed after removing a duplicate button attribute. 337 frontend and 164 backend tests passed. Simulated call tests checked audio and video stream retention and release. APK signature verified against 1.0.1 preview. A Linux installer smoke test created a fresh admin and verified login, API requests, the messages route and persistence after restart. A physical Android test, LAN TLS pairing, background operation, and two-device WebRTC and encryption acceptance remain pending. No deployment.
+
+## 2026-12-30 — Managed messaging and phone server 1.0.3
+
+After explicit enable, remember public identity keys per account and origin. On authenticated unlock check the managed device, inspect fresh credentials and reopen the existing SDK store. Recheck server authorization after provider inspection. Stop removes the preference. Manual sessions still need their own credentials. Sending no longer grants contact trust. Direct sends require SDK trust and a local record of a completed comparison scoped to both devices. Existing contacts need to compare once.
+
+A two-account regression reproduced a skipped verification request after room traffic. Every new room event, device request, key change and account-data update now advances the same incremental sync cursor. This does not replay missed historical events.
+
+The packaged server passed Chromium on Linux with a persistent profile, fresh admin, initial enable, browser and server restarts, automatic resume-bind and explicit stop across another restart. The optional key backup endpoint returned 403 before binding and 404 afterward. No remote key backup or recovery guarantee. Physical Android, two real-device SAS and PC delivery remain unverified.
+
+Type checking, lint and web build passed. Both parallel frontend runs passed 342/343 with a different private-store UI wait failing under load. All 11 private-store tests passed separately. All 165 backend tests passed before the cursor change. The expanded local-server regression failed on the old cursor and passed after the fix. A concurrent backend rerun stalled at the real-time suite, so the server suite was repeated separately.

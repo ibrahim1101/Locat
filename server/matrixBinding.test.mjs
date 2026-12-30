@@ -78,3 +78,14 @@ test('active session-bound peer guards have a bounded shared messaging budget wi
  current={...current,expiresAt:0};await assert.rejects(call('session',1,'expired-budget'),{status:403});
  current={...current,expiresAt:Date.now()+60000};authorized=false;await assert.rejects(call('session',1,'revoked-budget'),{status:403});assert.equal(peers,120);
 });
+test('resume refuses disconnected devices and revocation during inspection',async()=>{
+ for(const during of [false,true]){
+  let row={expiresAt:during?1:0,tokenHash:'old'};
+  const handler=createMatrixBindingHandler({
+   store:{current:()=>row,bind:()=>assert.fail('unexpected rebind')},
+   provider:{inspect:async()=>{assert.ok(during);row={...row,expiresAt:0};return input;}},
+   provisioner:{},body:async()=>input,json:()=>{},audit:()=>{}
+  });
+  await assert.rejects(handler({req:{method:'POST'},res:{},url:new URL('https://test/api/link/matrix/resume-bind'),actor:1,userId:'a',session:'session',recheck(){}}),{status:during?409:403});
+ }
+});

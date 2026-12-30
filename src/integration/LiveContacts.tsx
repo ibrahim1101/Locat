@@ -109,8 +109,9 @@ function OwnedContacts({accountId}:{accountId:string}){
           <Button block variant="ghost" onClick={()=>{setMenuSheet(false);navigate('/settings');}}>Messaging &amp; security settings</Button>
         </div>
       </Sheet>
-      {!owner?.handle && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 surface-card"><span className="text-xs font-medium text-ink-2">Encrypted messaging is off</span><Button size="sm" variant="primary" className="shrink-0" onClick={()=>navigate('/settings')}>Enable</Button></div>
+      {owner?.restoring&&<p role="status">Reopening messaging…</p>}
+      {!owner?.restoring&&!owner?.handle && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 surface-card"><span className="text-xs font-medium text-ink-2">{owner?.resumeError||'Encrypted messaging is off'}</span><Button size="sm" variant="primary" className="shrink-0" onClick={()=>navigate('/settings')}>Enable</Button></div>
       )}
 
 <details><summary className="cursor-pointer py-2 text-sm font-semibold text-ember">Add a contact</summary>      <form onSubmit={search} className="flex flex-wrap gap-2"><SearchField className="min-w-0 flex-1" value={query} onChange={setQuery} placeholder="Exact username or LC code" /><Button variant="primary" type="submit" aria-label="Find contact" className="shrink-0" disabled={busy}>Find</Button></form></details>

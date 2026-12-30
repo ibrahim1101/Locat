@@ -85,7 +85,7 @@ export function createMatrixBindingHandler({store,provider,provisioner,conversat
    json(res,200,{groups:conversations.groups?.(userId)??[],direct:active?(conversations.inbox?.(userId)??[]):[]});
    return true;
   }
-  if(req.method!=='POST'||!['bind','disconnect','logout','provision','cancel-provision','revoke-managed-device','conversation','group'].includes(action))fail(404,'Unknown Matrix binding action');
+  if(req.method!=='POST'||!['bind','resume-bind','disconnect','logout','provision','cancel-provision','revoke-managed-device','conversation','group'].includes(action))fail(404,'Unknown Matrix binding action');
   const retryAfter=(isMatrixCleanupAction(action)?cleanupLimit:limit)(userId);if(retryAfter)throw Object.assign(new Error('Matrix binding rate limit exceeded'),{status:429,retryAfter});
   const input=await body(req);if(!input||typeof input!=='object'||Array.isArray(input))fail(400,'Invalid Matrix command');recheck();
   if(action==='conversation'){const value=await createPrivateMatrixConversation({provider,store:conversations,bindings:store,userId,actor,session,input,recheck});json(res,200,value);return true;}
@@ -103,6 +103,15 @@ export function createMatrixBindingHandler({store,provider,provisioner,conversat
   }
   if(!provider)fail(503,'Matrix sidecar is not configured');
   if(Object.keys(input).some(k=>!['userId','deviceId','accessToken','publicKeys'].includes(k))||typeof input.userId!=='string'||input.userId.length>512||typeof input.deviceId!=='string'||!input.deviceId||input.deviceId.length>255||typeof input.accessToken!=='string'||!/^[A-Za-z0-9._~+/=-]{16,8192}$/.test(input.accessToken))fail(400,'Invalid Matrix binding');publicKeys(input.publicKeys);
-  const remote=await provider.inspect(input.accessToken);recheck();const value=store.bind(userId,actor,matrixTokenHash(session),input,remote);audit(userId,'matrix.device.bound');json(res,200,value);return true;
+  const previous=action==='resume-bind'?store.current(userId,actor):null;
+  if(action==='resume-bind'&&(!provisioner||!previous||previous.expiresAt<=0))
+   fail(403,'Device disconnected. Enable messaging again.');
+  const remote=await provider.inspect(input.accessToken);recheck();
+  if(previous){
+   const now=store.current(userId,actor);
+   if(!now||now.expiresAt<=0||now.expiresAt!==previous.expiresAt||now.tokenHash!==previous.tokenHash)
+    fail(409,'Device authorization changed during resume.');
+  }
+  const value=store.bind(userId,actor,matrixTokenHash(session),input,remote);audit(userId,'matrix.device.bound');json(res,200,value);return true;
  };
 }

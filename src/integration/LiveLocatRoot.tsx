@@ -200,6 +200,6 @@ export function LiveLocatRoot({ platform }: { platform: PlatformInfo }) {
   }), [nav, refresh, session.user?.id]);
 
   return <SessionProvider key={session.authStatus === "local" ? "local-device" : session.user?.id ?? "signed-out"} adapter={adapter} initialUser={null} initialConnection={disconnected} platform={platform} liveSession={{ ...session, appLocked: effectiveAppLocked }}>
-    <MatrixOwnerProvider accountId={session.user?.id??''}><LiveMediaProvider key={session.user?.id ?? (session.authStatus === "local" ? "local-device" : "signed-out")}><PlayerProvider><App /></PlayerProvider></LiveMediaProvider></MatrixOwnerProvider>
+    <MatrixOwnerProvider accountId={session.authStatus==='ready'&&!effectiveAppLocked?(session.user?.id??''):''}><LiveMediaProvider key={session.user?.id ?? (session.authStatus === "local" ? "local-device" : "signed-out")}><PlayerProvider><App /></PlayerProvider></LiveMediaProvider></MatrixOwnerProvider>
   </SessionProvider>;
 }

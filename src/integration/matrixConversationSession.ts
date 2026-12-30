@@ -6,7 +6,7 @@ export type ConversationAttachment={mxc:string;keyB64:string;ivB64:string;name:s
 export type ConversationMessage={id:string;text?:string;attachment?:ConversationAttachment;senderName?:string;mine:boolean;createdAt:number;failed:boolean};
 export type ConversationSnapshot={roomId?:string;groupName?:string;peer?:VerificationPeer;transport:string;busy:boolean;roomReady?:boolean;historyAvailable?:boolean;pendingSend?:PendingMatrixSend;error?:string;messages:ConversationMessage[]};
 /** Account-owned controller. Plaintext is projected only from successfully decrypted SDK events. */
-export function createMatrixConversationSession(client:MatrixClient,resolvePeer:(accountId:string)=>Promise<VerificationPeer>,bootstrap:(accountId:string)=>Promise<{roomId:string}>,enableSync:()=>Promise<void>,outbox?:MatrixOutbox){
+export function createMatrixConversationSession(client:MatrixClient,resolvePeer:(accountId:string)=>Promise<VerificationPeer>,bootstrap:(accountId:string)=>Promise<{roomId:string}>,enableSync:()=>Promise<void>,outbox?:MatrixOutbox,confirmed?:(peer:string,device:string,key?:string)=>boolean){
  let retry:{roomId:string;text:string;transaction:string;createdAt:number;attempts:number;devices:string;event?:MatrixEvent}|null=null;
  let closing:Promise<void>|null=null;
  let closed=false,busy=false,version=0,historyPages=0,state:ConversationSnapshot={transport:'connecting',busy:false,messages:[]};
@@ -49,10 +49,8 @@ export function createMatrixConversationSession(client:MatrixClient,resolvePeer:
   for(const {deviceId} of peer.devices){
    if(!devices.get(peer.matrixUserId)?.has(deviceId))throw new Error('Verify every active contact device before sending.');
    const status=await crypto.getDeviceVerificationStatus(peer.matrixUserId,deviceId);requireCurrent(epoch);
-   if(status?.isVerified()!==true){
-    const setter=(crypto as unknown as {setDeviceVerified?:(u:string,d:string,v?:boolean)=>Promise<void>}).setDeviceVerified;
-    if(typeof setter==='function'){await setter.call(crypto,peer.matrixUserId,deviceId,true);requireCurrent(epoch);}
-    else throw new Error('Verify every active contact device before sending.');
+   if(status?.isVerified()!==true || (confirmed&&!confirmed(peer.matrixUserId,deviceId,devices.get(peer.matrixUserId)?.get(deviceId)?.getFingerprint()))){
+    throw new Error('Verify every active contact device before sending. Open Settings → Messaging device → Enable device verification.');
    }
   }
   const room=client.getRoom(roomId),encryption=room?.currentState.getStateEvents('m.room.encryption','')?.getContent();

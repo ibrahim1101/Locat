@@ -155,7 +155,8 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
     return Math.max(e, t, d, a);
   }
 
-  function nextAccountSeq() {
+  // All four streams share one /sync cursor. Allocate immediately before each synchronous write.
+  function nextSyncSeq() {
     return currentSeq() + 1;
   }
 
@@ -199,8 +200,8 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
       if (existing) return existing.eventId;
     }
     sql.prepare(
-      "INSERT INTO mx_events (eventId, roomId, sender, type, stateKey, content, unsigned, txnId, originServerTs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(eventId, roomId, sender, type, stateKey, JSON.stringify(content), unsigned, txnId, now);
+      "INSERT INTO mx_events (seq, eventId, roomId, sender, type, stateKey, content, unsigned, txnId, originServerTs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(nextSyncSeq(), eventId, roomId, sender, type, stateKey, JSON.stringify(content), unsigned, txnId, now);
     if (type === "m.room.member" && stateKey) {
       const membership = content?.membership ?? "leave";
       sql.prepare(
@@ -359,7 +360,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
         sql.prepare("DELETE FROM mx_tokens WHERE userId = ? AND deviceId = ?").run(userId, deviceId);
         sql.prepare("DELETE FROM mx_otks WHERE userId = ? AND deviceId = ?").run(userId, deviceId);
         sql.prepare("DELETE FROM mx_devices WHERE userId = ? AND deviceId = ?").run(userId, deviceId);
-        sql.prepare("INSERT INTO mx_device_changes (userId) VALUES (?)").run(userId);
+        sql.prepare("INSERT INTO mx_device_changes (seq, userId) VALUES (?, ?)").run(nextSyncSeq(), userId);
         notifyWaiters();
         return sendJson(res, 200, {});
       }
@@ -430,7 +431,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
         sql.prepare("DELETE FROM mx_tokens WHERE userId = ? AND deviceId = ?").run(sess.userId, sess.deviceId);
         sql.prepare("DELETE FROM mx_otks WHERE userId = ? AND deviceId = ?").run(sess.userId, sess.deviceId);
         sql.prepare("DELETE FROM mx_devices WHERE userId = ? AND deviceId = ?").run(sess.userId, sess.deviceId);
-        sql.prepare("INSERT INTO mx_device_changes (userId) VALUES (?)").run(sess.userId);
+        sql.prepare("INSERT INTO mx_device_changes (seq, userId) VALUES (?, ?)").run(nextSyncSeq(), sess.userId);
         notifyWaiters();
         return sendJson(res, 200, {});
       }
@@ -441,7 +442,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
           sql.prepare(
             "INSERT INTO mx_devices (userId, deviceId, deviceKeys, updatedAt) VALUES (?, ?, ?, ?) ON CONFLICT(userId, deviceId) DO UPDATE SET deviceKeys = excluded.deviceKeys, updatedAt = excluded.updatedAt"
           ).run(sess.userId, sess.deviceId, JSON.stringify(body.device_keys), Date.now());
-          sql.prepare("INSERT INTO mx_device_changes (userId) VALUES (?)").run(sess.userId);
+          sql.prepare("INSERT INTO mx_device_changes (seq, userId) VALUES (?, ?)").run(nextSyncSeq(), sess.userId);
         }
         if (body.one_time_keys && typeof body.one_time_keys === "object") {
           const stmt = sql.prepare("INSERT OR REPLACE INTO mx_otks (userId, deviceId, keyId, keyJson, isFallback) VALUES (?, ?, ?, ?, 0)");
@@ -495,7 +496,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
           body.self_signing_key ? JSON.stringify(body.self_signing_key) : null,
           body.user_signing_key ? JSON.stringify(body.user_signing_key) : null
         );
-        sql.prepare("INSERT INTO mx_device_changes (userId) VALUES (?)").run(sess.userId);
+        sql.prepare("INSERT INTO mx_device_changes (seq, userId) VALUES (?, ?)").run(nextSyncSeq(), sess.userId);
         notifyWaiters();
         return sendJson(res, 200, {});
       }
@@ -514,7 +515,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
             }
           }
         }
-        sql.prepare("INSERT INTO mx_device_changes (userId) VALUES (?)").run(sess.userId);
+        sql.prepare("INSERT INTO mx_device_changes (seq, userId) VALUES (?, ?)").run(nextSyncSeq(), sess.userId);
         notifyWaiters();
         return sendJson(res, 200, { failures: {} });
       }
@@ -530,7 +531,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
         }
         if (method === "PUT") {
           const body = await readJsonBody(req);
-          const seq = nextAccountSeq();
+          const seq = nextSyncSeq();
           sql.prepare("INSERT INTO mx_account_data (userId, type, content, seq) VALUES (?, ?, ?, ?) ON CONFLICT(userId, type) DO UPDATE SET content = excluded.content, seq = excluded.seq").run(targetUser, type, JSON.stringify(body), seq);
           notifyWaiters();
           return sendJson(res, 200, {});
@@ -557,10 +558,10 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
       if (match && method === "PUT") {
         const eventType = decodeURIComponent(match[1]);
         const body = await readJsonBody(req);
-        const stmt = sql.prepare("INSERT INTO mx_to_device (toUserId, toDeviceId, sender, type, content) VALUES (?, ?, ?, ?, ?)");
+        const stmt = sql.prepare("INSERT INTO mx_to_device (seq, toUserId, toDeviceId, sender, type, content) VALUES (?, ?, ?, ?, ?, ?)");
         for (const [toUserId, devMap] of Object.entries(body.messages ?? {})) {
           for (const [toDeviceId, content] of Object.entries(devMap ?? {})) {
-            stmt.run(toUserId, toDeviceId, sess.userId, eventType, JSON.stringify(content));
+            stmt.run(nextSyncSeq(), toUserId, toDeviceId, sess.userId, eventType, JSON.stringify(content));
           }
         }
         notifyWaiters();

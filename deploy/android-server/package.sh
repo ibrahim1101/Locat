@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-out=${1:-Locat-Server-1.0.2.sh}
+out=${1:-Locat-Server-1.0.3.sh}
 test -s dist/index.html
 test -f node_modules/ws/LICENSE
 archive=$(mktemp)

@@ -91,6 +91,22 @@ test('built-in Matrix homeserver supports managed provisioning, key upload/query
     const events = synced.json.rooms.join[roomId].timeline.events;
     assert.ok(events.some((e) => e.type === 'm.room.encrypted' && e.content.ciphertext === 'opaque-ciphertext'));
 
+    // A single sync cursor must advance across room and device traffic in both directions.
+    const sendRequest = await mx(aliceCreds.accessToken, 'PUT', '/_matrix/client/v3/sendToDevice/m.key.verification.request/check', {
+      messages: { [bobCreds.userId]: { [bobCreds.deviceId]: { transaction_id: 'check' } } },
+    });
+    assert.equal(sendRequest.status, 200);
+    const incremental = async cursor => (await mx(bobCreds.accessToken, 'GET', '/_matrix/client/v3/sync?since=' + cursor)).json;
+    const request = await incremental(synced.json.next_batch);
+    assert.equal(request.to_device.events[0]?.content.transaction_id, 'check');
+    assert.ok(Number(request.next_batch) > Number(synced.json.next_batch));
+    await mx(aliceCreds.accessToken, 'PUT', '/_matrix/client/v3/rooms/' + encodeURIComponent(roomId) + '/send/m.room.encrypted/txn2', {
+      algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'next',
+    });
+    const next = await incremental(request.next_batch);
+    assert.equal(next.to_device.events.length, 0);
+    assert.equal(next.rooms.join[roomId].timeline.events.at(-1).content.ciphertext, 'next');
+
     // Revoke Alice's device
     await provisioner.revokeDevice(aliceId, d1, () => {});
     const afterRevoke = await mx(aliceCreds.accessToken, 'GET', '/_matrix/client/v3/account/whoami');
