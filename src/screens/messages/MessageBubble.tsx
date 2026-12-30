@@ -1,4 +1,4 @@
-import { memo, useRef } from "react";
+import { memo, useRef, useEffect, type TouchEvent } from "react";
 import { AlertCircle, Check, CheckCheck, Clock, CloudOff, CornerUpRight, Download, FileText, Image as ImageIcon, MapPin, Pin, Play, RotateCw, FlaskConical } from "lucide-react";
 import type { MessageView } from "@/contracts/messaging";
 import { cn, clockTime, formatBytes, formatDuration } from "@/ui";
@@ -43,17 +43,33 @@ function Attachment({ a, mine }: { a: NonNullable<MessageView["attachment"]>; mi
 }
 
 /** Single message bubble. Long-press (touch) / right-click (desktop) opens the action menu. */
-export const MessageBubble = memo(function MessageBubble({ m, grouped, showAuthor, onMenu, onJump, onRetry }: { m: MessageView; grouped: boolean; showAuthor: boolean; onMenu(m: MessageView, at?: { x: number; y: number; pointer: "mouse" | "keyboard" }): void; onJump(id: string): void; onRetry(m: MessageView): void }) {
+export const MessageBubble = memo(function MessageBubble({ m, grouped, showAuthor, onMenu, onJump, onRetry, onReply }: { onReply?(m:MessageView):void; m: MessageView; grouped: boolean; showAuthor: boolean; onMenu(m: MessageView, at?: { x: number; y: number; pointer: "mouse" | "keyboard" }): void; onJump(id: string): void; onRetry(m: MessageView): void }) {
   const timer = useRef<number>(0);
+  const origin=useRef<{x:number;y:number}|null>(null);
+  useEffect(()=>()=>clearTimeout(timer.current),[]);
   if (m.system) return <p className="py-3 text-center text-2xs font-semibold text-ink-3" data-testid={`system-${m.id}`}>{m.system}</p>;
-  const press = () => { timer.current = window.setTimeout(() => onMenu(m), 450); };
-  const release = () => clearTimeout(timer.current);
+  function release(){clearTimeout(timer.current);origin.current=null;}
+  function press(e:TouchEvent){
+    release();
+    if(e.touches.length!==1)return;
+    origin.current={x:e.touches[0].clientX,y:e.touches[0].clientY};
+    timer.current=window.setTimeout(()=>{release();onMenu(m);},450);
+  }
+  function move(e:TouchEvent){
+    const start=origin.current,t=e.touches[0];
+    if(!start||e.touches.length!==1||Math.abs(t.clientY-start.y)>24){release();return;}
+    if(Math.abs(t.clientX-start.x)>8)clearTimeout(timer.current);
+  }
+  function finish(e:TouchEvent){
+    const start=origin.current,t=e.changedTouches[0];release();
+    if(start&&t&&t.clientX-start.x>=60&&Math.abs(t.clientY-start.y)<24)onReply?.(m);
+  }
   return (
     <div id={`msg-${m.id}`} className={cn("flex animate-fade", m.mine ? "justify-end" : "justify-start", grouped ? "pt-0.5" : "pt-3")} data-testid={`message-${m.id}`}>
       <div className={cn("group relative max-w-[82%] md:max-w-[68%]")}>
         {showAuthor && !m.mine && <p className="mb-1 ml-3 text-2xs font-bold text-ember">{m.authorName}</p>}
         <div tabIndex={0} role="article" aria-label={`${m.mine ? "You" : m.authorName}: ${m.text ?? m.attachment?.kind ?? ""}`}
-          onContextMenu={(e) => { e.preventDefault(); onMenu(m, { x: e.clientX, y: e.clientY, pointer: "mouse" }); }} onTouchStart={press} onTouchEnd={release} onTouchMove={release}
+          onContextMenu={(e) => { e.preventDefault(); onMenu(m, { x: e.clientX, y: e.clientY, pointer: "mouse" }); }} onTouchStart={press} onTouchEnd={finish} onTouchMove={move} onTouchCancel={release}
           onKeyDown={(e) => { if (e.key === "Enter" || (e.shiftKey && e.key === "F10") || e.key === "ContextMenu") { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); onMenu(m, { x: r.left + 16, y: r.bottom - 8, pointer: "keyboard" }); } }}
           className={cn("relative flow-root rounded-2xl px-3.5 py-2 text-[15px] leading-snug md:text-sm", m.mine ? "bg-ember text-ember-ink" : "bg-s2 text-ink hairline",
             m.mine ? (grouped ? "rounded-tr-sm" : "rounded-br-sm") : (grouped ? "rounded-tl-sm" : "rounded-bl-sm"), m.deletedForEveryone && "bg-transparent italic text-ink-3 hairline")}>

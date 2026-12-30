@@ -33,3 +33,15 @@ A two-account regression reproduced a skipped verification request after room tr
 The packaged server passed Chromium on Linux with a persistent profile, fresh admin, initial enable, browser and server restarts, automatic resume-bind and explicit stop across another restart. The optional key backup endpoint returned 403 before binding and 404 afterward. No remote key backup or recovery guarantee. Physical Android, two real-device SAS and PC delivery remain unverified.
 
 Type checking, lint and web build passed. Both parallel frontend runs passed 342/343 with a different private-store UI wait failing under load. All 11 private-store tests passed separately. All 165 backend tests passed before the cursor change. The expanded local-server regression failed on the old cursor and passed after the fix. A concurrent backend rerun stalled at the real-time suite, so the server suite was repeated separately.
+
+## 2026-12-31 — Locat Phone 1.0.4, ARM64 test build
+
+The independent phoneHost APK packages the web app, Node 24 and both SQLite stores behind a foreground service. Local setup uses a short-lived ticket over the child pipe. Private Wi-Fi is explicit with a certificate fingerprint and a URL-only QR. Added host status, recent session counts, optional battery cutoff, content-free background alerts for direct chats and password-protected database export with restore to an empty installation. The optional Termux distribution preserves the existing installation path.
+
+Direct chats gained sealed offline drafts, recovery with the original transaction, short-lived typing and presence, delivery and read receipts, swipe reply, synchronized edits, reactions and removal, an attachment filter and voice capture controls. The first restart test with the filter exposed a React hook-order crash. Moving the state declaration above the disconnected return fixed it. Corrected microphone start, attachment gateway credentials and encrypted wire retry registration.
+
+Two separate Chromium sessions on Linux compared matching device codes and exchanged direct messages. Verified read status, reaction, edit, reply, a byte-identical attachment download and one recipient copy after suppressing the send acknowledgement. Two offline drafts survived closing the page and arrived in order on reopening. The packaged server extracted from the APK returned 201 for fresh host setup and retained its administrator after restart. APK signature v2 verified. All 157 shared files matched the Termux distribution.
+
+Group delivery has not passed this acceptance test. The queue drains in the original chat. Message removal leaves encrypted history. Database backups exclude local decryption keys and shared files. Hardware acceptance remains open for Android process startup, private Wi-Fi pairing, foreground service limits, background alerts, voice recording, video calls and Windows delivery. This debug build uses a separate application ID. No production deployment.
+
+Final checks passed for TypeScript, lint, the production web build, 345 frontend tests and 168 backend tests.

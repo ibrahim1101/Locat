@@ -8,7 +8,7 @@ import {recoveryRoute,validateRecoveryRequest,recoveryAccountTypes,recoveryAccou
 import {createRateLimiter} from './rateLimit.mjs';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 /** Deliberately limited to crypto/session bootstrap. Conversation sending and media are gated. */
-export function createMatrixGateway({provider,store,conversations,sessionUser,sessionToken,deviceActor,body,json}){
+export function createMatrixGateway({phoneAlerts,provider,store,conversations,sessionUser,sessionToken,deviceActor,body,json}){
  const limit=createRateLimiter(240),active=new Map(),identityWrites=new Set();
  return async(req,res,url,origin)=>{
   if(!url.pathname.startsWith('/_matrix/'))return false;
@@ -86,6 +86,9 @@ export function createMatrixGateway({provider,store,conversations,sessionUser,se
    if(response.ok&&recovery?.type==='signature'&&Object.keys(value?.failures??{}).length)fail(409,'Matrix did not accept the device signature');
    if(response.ok&&path==='/_matrix/client/v3/keys/query'&&store.matrixDeviceKeys){if(!value?.device_keys||typeof value.device_keys!=='object'||Array.isArray(value.device_keys))fail(502,'Invalid device key response');for(const [target,devices] of Object.entries(value.device_keys)){if(!devices||typeof devices!=='object'||Array.isArray(devices))fail(502,'Invalid device key response');value.device_keys[target]=Object.fromEntries(Object.entries(devices).filter(([device,record])=>{const pins=store.matrixDeviceKeys(user.id,target,device);if(!pins)return false;if(record?.user_id!==target||record?.device_id!==device||typeof record.keys?.['ed25519:'+device]!=='string'||typeof record.keys?.['curve25519:'+device]!=='string'||record.keys['ed25519:'+device].replace(/=+$/,'')!==pins.ed25519||record.keys['curve25519:'+device].replace(/=+$/,'')!==pins.curve25519)fail(409,'Matrix recipient keys differ from the bound device');return true;}));}}
    if(response.ok&&path==='/_matrix/client/v3/sync'){if(!value||typeof value!=='object'||Array.isArray(value))fail(502,'Invalid verification sync response');if(conversationSync)value.rooms=scopedConversationRooms(value.rooms,syncRooms);else value.rooms={};value.presence={events:[]};value.account_data={events:(Array.isArray(value.account_data?.events)?value.account_data.events:[]).filter(event=>recoveryAccountEvent(event?.type))};const events=value.to_device?.events;if(events!==undefined&&!Array.isArray(events))fail(502,'Invalid verification events');value.to_device={events:(events??[]).filter(event=>event&&(verificationEventTypes.has(event.type)&&(event.sender===binding.matrixUserId||store.permitsMatrixPeer?.(user.id,event.sender))||conversationSync&&(event.type==='m.room.encrypted'&&event.content?.algorithm==='m.olm.v1.curve25519-aes-sha2'||event.type==='m.room_key.withheld'&&event.content?.algorithm==='m.megolm.v1.aes-sha2'&&(!event.content.room_id||conversations.permits(user.id,event.content.room_id)))&&typeof event.content.sender_key==='string'&&store.permitsMatrixSenderKey?.(user.id,event.sender,event.content.sender_key)))};}
+   if(response.ok&&conversation?.action.startsWith('send/')){
+    try{phoneAlerts?.sent(user.id,conversation.roomId,value?.event_id);}catch{/* Notification failure must never trigger a resend. */}
+   }
    json(res,response.status,value);return true;
   }finally{if(writingIdentity)identityWrites.delete(user.id);clearTimeout(deadline);res.off('close',closed);const count=(active.get(user.id)??1)-1;if(count)active.set(user.id,count);else active.delete(user.id);}
  };

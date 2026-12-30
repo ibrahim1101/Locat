@@ -1,3 +1,4 @@
+import {createChatSignals} from './chatSignals.mjs';
 import {isMatrixCleanupAction} from '../shared/matrixCleanupProfile.mjs';
 import {createEncryptedGroupRoom,createPrivateMatrixConversation} from './matrixConversations.mjs';
 import {createHash} from 'node:crypto';
@@ -66,8 +67,9 @@ export function matrixBindingStore(sql,devices,managedDevices){
  disconnect(userId,actor){devices.owned(userId,actor);return sql.prepare('UPDATE matrixBindings SET expiresAt=0 WHERE userId=? AND linkDeviceId=?').run(userId,actor);}
  };
 }
-export function createMatrixBindingHandler({store,provider,provisioner,conversations,body,json,audit}){
+export function createMatrixBindingHandler({phoneAlerts,store,provider,provisioner,conversations,body,json,audit}){
  // Reviewed SDK sends require several fresh peer guards; cap active reads per account, not per device.
+ const activityLimit=createRateLimiter(75),signals=createChatSignals();
  const limit=createRateLimiter(10),cleanupLimit=createRateLimiter(30),peerLimit=createRateLimiter(30),activePeerLimit=createRateLimiter(120);
  return async({req,res,url,userId,actor,session,recheck})=>{
   const action=url.pathname.slice('/api/link/matrix/'.length);
@@ -84,6 +86,23 @@ export function createMatrixBindingHandler({store,provider,provisioner,conversat
    const active=own&&own.sessionHash===matrixTokenHash(session)&&own.expiresAt>Date.now();
    json(res,200,{groups:conversations.groups?.(userId)??[],direct:active?(conversations.inbox?.(userId)??[]):[]});
    return true;
+  }
+  if(req.method==='POST'&&action==='phone-alerts'){
+   if(!phoneAlerts||req.socket.remoteAddress!=='127.0.0.1'||req.headers.origin!=='http://127.0.0.1:18789')fail(403,'Phone host only');
+   const {muted,enabled}=await body(req)??{};recheck();
+   const own=store.current(userId,actor),sessionHash=matrixTokenHash(session);
+   if(!own||own.sessionHash!==sessionHash||!(own.expiresAt>Date.now()))fail(403,'Active messaging required');
+   if(typeof enabled!=='boolean'||!Array.isArray(muted)||muted.length>500||muted.some(id=>typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)))fail(400,'Invalid phone alert settings');
+   phoneAlerts.register({userId,actor,sessionHash,muted,enabled});json(res,200,{ok:true});return true;
+  }
+  if(req.method==='POST'&&action==='activity'){
+   if(activityLimit(userId))fail(429,'Chat activity rate limit exceeded');
+   const input=await body(req);recheck();
+   const own=store.current(userId,actor);
+   if(!own||own.sessionHash!==matrixTokenHash(session)||!(own.expiresAt>Date.now()))fail(403,'Active messaging required');
+   const direct=conversations.inbox(userId).find(row=>row.roomId===input?.roomId);
+   if(!direct)fail(403,'Active direct conversation required');
+   json(res,200,signals(direct.roomId,userId,direct.peerId,input));return true;
   }
   if(req.method!=='POST'||!['bind','resume-bind','disconnect','logout','provision','cancel-provision','revoke-managed-device','conversation','group'].includes(action))fail(404,'Unknown Matrix binding action');
   const retryAfter=(isMatrixCleanupAction(action)?cleanupLimit:limit)(userId);if(retryAfter)throw Object.assign(new Error('Matrix binding rate limit exceeded'),{status:429,retryAfter});

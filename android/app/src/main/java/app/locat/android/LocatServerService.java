@@ -106,7 +106,7 @@ public class LocatServerService extends Service {
         activeUrl = "http://" + ip + ":" + activePort;
         running = true;
 
-        startForeground(NOTIF_ID, buildNotification("Running at " + activeUrl + " · PIN " + activePin));
+        startForeground(NOTIF_ID, buildNotification("Running at " + activeUrl));
         registerNsd(activePort);
 
         acceptThread = new Thread(() -> {

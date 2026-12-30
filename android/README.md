@@ -39,11 +39,35 @@ java -cp android/build/address-tests app.locat.android.ServerAddressTest
 
 On a phone, check a manual connection while discovery is running, scanner cancellation with Back, folder access after revocation, notification taps after process death, multi-select uploads and Android light/dark modes. Check encrypted delivery separately with two authorized devices.
 
-## Full phone server (1.0.3 server, 1.0.2 preview client)
+## Locat Phone 1.0.4 · ARM64 test package
+
+The phoneHost debug variant installs separately as app.locat.android.phone. It bundles the web client, server and an Android ARM64 Node 24 runtime. The ordinary client and Preview builds retain their external server workflow. Locat Phone has a separate app sandbox, database and WebView profile. Keep any earlier app and Termux data installed. Opening an existing host in a different app creates a new messaging device.
+
+1. Choose **Start on this phone** for loopback only, or **Start with private Wi-Fi** for a 192.168.x.x Wi-Fi network. On first start create an administrator within 15 minutes. The host setup ticket stays on the phone.
+2. Allow notifications for server controls. Tap the server notification for status, storage, recent session count, optional low-battery stop, connection QR and shutdown. The app can restart a previously selected server on launch in local mode. Wi-Fi hosting is opt-in. Android can stop foreground services.
+3. On Wi-Fi, scan the URL with another Locat client. Compare the full SHA-256 certificate fingerprint on the host before accepting. Sign in with a separate account or use an invitation. The QR does not grant access. Add each other as contacts. Enable messaging on both devices and compare all verification codes through a trusted channel.
+4. Direct chats retain up to 32 offline messages per device store. Open the original chat after reconnecting to drain it. Delivery and read status reflect recent activity in the other person's open chat. The server receives event IDs and typing status. Edits and removal affect updated clients and leave prior encrypted history intact.
+5. Stop the server before an encrypted database export. Use a screen lock and a 12–256 character backup password. Only a fresh installation without an accounts directory offers restore. The two databases together must fit in 64 MiB. Shared files, certificates, local queues and WebView message keys are separate. Export message history keys from messaging settings before moving devices. Never uninstall the source as a restore step.
+
+### Rebuild the Android host
+
+On Linux use Python 3, dpkg-deb, readelf, curl, Node 24, JDK 21, Android SDK and build tools 35 and Gradle 8.10.2. From the repository root run
+
+```sh
+npm ci
+npm run build
+python3 deploy/android-server/embed.py
+cd android
+gradle -PphoneHost :app:assembleDebug
+```
+
+The packaging script verifies the pinned ARM64 package digests and includes license notices in the server archive. Re-run after cleaning Android build outputs. The generated package is for testing. Keep the same signing certificate for in-place updates. APK SHA-256 for the tested build is 8ec3676cb1dfc93d6bb32fc0e1a797ff9cc403fd227c4dc6886f181c2090432d.
+
+## Existing Termux host (1.0.4 server, 1.0.2 preview client)
 
 The APK includes the WebView client and a separate, optional Wi-Fi gallery. The Node server runs in Termux and serves the same production web build and API as the desktop project. From the repository root run `npm run build` then `bash deploy/android-server/package.sh` to create the installer with the compiled web assets and ws runtime. It needs Termux with Node 24+ including node:sqlite. It installs Node if needed and attempts to install FFmpeg.
 
-Save Locat-Server-1.0.3.sh in Downloads. In Termux run `termux-setup-storage`, allow access, then `bash ~/storage/downloads/Locat-Server-1.0.3.sh`. Create the initial administrator interactively. Select Open full Locat in the preview or open http://127.0.0.1:18787 on that phone. The data directory is ~/.locat-phone/data in Termux private storage. It is independent of the gallery and the PC database. Uninstalling Termux can remove it. To restart, run `locat-start`. Ctrl+C stops the server.
+Save Locat-Server-1.0.4.sh in Downloads. In Termux run `termux-setup-storage`, allow access, then `bash ~/storage/downloads/Locat-Server-1.0.4.sh`. Create the initial administrator interactively. Select Open full Locat in the preview or open http://127.0.0.1:18787 on that phone. The data directory is ~/.locat-phone/data in Termux private storage. It is independent of the gallery and the PC database. Uninstalling Termux can remove it. To restart, run `locat-start`. Ctrl+C stops the server.
 
 Optional private Wi-Fi testing on a 192.168.x.x network uses `locat-start --lan PHONE_WIFI_IP`. The existing listener limits clients to the same IPv4 /24 and uses port 18443. Compare the SHA-256 certificate fingerprint with the hosting phone. Do not expose the preview to the public internet. The default listener stays local. Android may suspend Termux. Calls need two connected accounts and device permissions. This preview does not implement a background Android calling service.
 

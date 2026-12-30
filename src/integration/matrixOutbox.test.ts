@@ -18,3 +18,18 @@ it('bounds actual wire attempts, expiration and backward clocks across reopened 
 it('propagates storage failures instead of accepting a non-durable send',async()=>{
  vi.stubGlobal('indexedDB',{open(){throw new Error('Storage unavailable');}});await expect(createMatrixOutbox('scope','DEVICE','YWJj').prepare(descriptor())).rejects.toThrow('Storage unavailable');
 });
+it('restores a sealed offline draft only in its original chat and moves it to a single wire retry',async()=>{
+ const {IDBKeyRange}=await import('fake-indexeddb');
+ vi.stubGlobal('IDBKeyRange',IDBKeyRange);
+ const first=createMatrixOutbox('mine','DEVICE','YWJj');
+ await first.enqueue(descriptor(),'test draft one');
+ const next=createMatrixOutbox('mine','DEVICE','YWJj');
+ expect(await next.queueIds(roomId,peerId)).toEqual([transaction]);
+ expect(await next.queueIds(roomId,'other-account')).toEqual([]);
+ expect((await next.unseal(roomId,peerId,transaction)).text).toBe('test draft one');
+ await expect(next.unseal('!other:test',peerId,transaction)).rejects.toThrow();
+ await next.prepare(descriptor());
+ await next.beforeSend(roomId,transaction,body);
+ expect(await next.queueIds(roomId,peerId)).toEqual([]);
+ expect((await next.load())?.body).toBe(body);
+});

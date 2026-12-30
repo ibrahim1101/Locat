@@ -69,7 +69,9 @@ export function Screen({ title, subtitle, back, actions, toolbar, children, clas
           <div className="space-y-2">
             <button type="button" className="w-full p-2 text-right text-sm font-semibold text-ink-2" onClick={()=>{dismiss(notifications.map(item=>item.id));setNotifOpen(false);}}>Clear all</button>
             {notifications.map((n) => (
-              <div key={n.id} className="flex items-center gap-2">
+              <div key={n.id} className="flex items-center gap-2"
+                onTouchStart={e=>{if(e.touches.length===1){e.currentTarget.dataset.x=String(e.touches[0].clientX);e.currentTarget.dataset.y=String(e.touches[0].clientY);}}}
+                onTouchEnd={e=>{const t=e.changedTouches[0],d=e.currentTarget.dataset;if(t&&Math.abs(t.clientX-Number(d.x))>75&&Math.abs(t.clientY-Number(d.y))<32){e.preventDefault();dismiss([n.id]);}delete d.x;delete d.y;}}>
               <button
                 type="button"
                 onClick={() => {

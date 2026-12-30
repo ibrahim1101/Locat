@@ -5,19 +5,32 @@ plugins {
 android {
     namespace 'app.locat.android'
     compileSdk 35
+    buildToolsVersion "35.0.0"
 
     defaultConfig {
         applicationId 'app.locat.android'
         minSdk 26
         targetSdk 35
-        versionCode 12
-        versionName '1.0.2'
+        versionCode 14
+        versionName '1.0.4'
         manifestPlaceholders = [locatLabel: 'Locat Client', locatScheme: 'locat']
+    }
+
+    if (project.hasProperty('phoneHost')) {
+        sourceSets.main.assets.srcDir 'build/phone/assets'
+        sourceSets.main.jniLibs.srcDir 'build/phone/jniLibs'
+        packaging.jniLibs.useLegacyPackaging = true
+        packaging.jniLibs.keepDebugSymbols += ['**/*.so']
+        if (!file('build/phone/assets/locat-core.zip').isFile()) throw new GradleException('Run deploy/android-server/embed.py after the web build.')
     }
 
     buildTypes {
         debug {
-            if (project.hasProperty('locatPreview')) {
+            if (project.hasProperty('phoneHost')) {
+                applicationIdSuffix '.phone'
+                versionNameSuffix '-phone'
+                manifestPlaceholders = [locatLabel: 'Locat Phone', locatScheme: 'locat-phone']
+            } else if (project.hasProperty('locatPreview')) {
                 applicationIdSuffix '.preview'
                 versionNameSuffix '-preview'
                 manifestPlaceholders = [locatLabel: 'Locat Preview', locatScheme: 'locat-preview']
@@ -35,6 +48,8 @@ android {
 }
 
 dependencies {
+    implementation 'com.squareup.okhttp3:okhttp-tls:4.12.0'
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.appcompat:appcompat:1.7.0'

@@ -1,3 +1,4 @@
+import {chatPrefs,prefKey,type ChatPreference} from './chatPreferences';
 import {LiveConversation} from './LiveConversation';
 import {LiveCallsPanel} from './LiveCallsPanel';
 import {useMatrixOwner} from './matrixOwnerContext';
@@ -26,7 +27,7 @@ function OwnedContacts({accountId}:{accountId:string}){
   const segment=location.pathname.split('/')[2]??'';
   let peerId=segment;
   try{peerId=decodeURIComponent(segment);}catch{/* malformed links cannot match a contact */}
-  const [tab,setTab]=useState<'All'|'Friends'|'Groups'|'Requests'>('All');
+  const [tab,setTab]=useState<'Archived'|'All'|'Friends'|'Groups'|'Requests'>('All');
   const [filter,setFilter]=useState(''),[status,setStatus]=useState('Connecting…');
   const [activity,setActivity]=useState<Record<string,number>>({});
   const [retry,setRetry]=useState(0),lastRetry=useRef(0);
@@ -83,10 +84,18 @@ function OwnedContacts({accountId}:{accountId:string}){
   function search(event:FormEvent){event.preventDefault();if(operationBusy.current)return;searchControl.current?.abort();const control=new AbortController(),version=++searchGeneration.current;searchControl.current=control;setError('');setUsers([]);const value=query.trim();if(!value){setSearching(false);return;}setSearching(true);
     void api('/api/users/search?q='+encodeURIComponent(value),undefined,control.signal).then(data=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted)setUsers(data.users);}).catch(reason=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted)setError(reason instanceof Error?reason.message:'Discovery failed');}).finally(()=>{if(version===searchGeneration.current&&!lifetime.current.signal.aborted){setSearching(false);searchControl.current=null;}});
   }
+  const [prefs,setPrefs]=useState(()=>chatPrefs(accountId));
+  const [options,setOptions]=useState<User|null>(null);
+  function toggle(id:string,key:ChatPreference){
+    const next={...prefs,[id]:{...prefs[id],[key]:!prefs[id]?.[key]}};
+    try{localStorage.setItem(prefKey(accountId),JSON.stringify(next));setPrefs(next);if(key==='muted'&&handle?.phoneAlerts)void handle.phoneAlerts(true).catch(()=>setError('Phone alert settings could not sync.'));}
+    catch{setError('Could not save chat options on this device.');}
+    setOptions(null);
+  }
   const matches=(value:string)=>value.toLowerCase().includes(filter.trim().toLowerCase());
-  const visibleGroups=tab==='Requests'||tab==='Friends'?[]:groups.filter(g=>matches(g.name));
-  const shown=contacts.filter(c=>tab!=='Groups'&&(tab!=='Friends'||c.status==='accepted')&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
-    .sort((a,b)=>(activity[b.user.id]||0)-(activity[a.user.id]||0));
+  const visibleGroups=tab==='Archived'||tab==='Requests'||tab==='Friends'?[]:groups.filter(g=>matches(g.name));
+  const shown=contacts.filter(c=>(tab==='Archived')===(c.status==='accepted'&&!!prefs[c.user.id]?.archived)&&tab!=='Groups'&&(tab!=='Friends'||c.status==='accepted')&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
+    .sort((a,b)=>Number(!!prefs[b.user.id]?.pinned)-Number(!!prefs[a.user.id]?.pinned)||(activity[b.user.id]||0)-(activity[a.user.id]||0));
   const acceptedContacts=contacts.filter(c=>c.status==='accepted');
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
     <LiveCallsPanel accountId={accountId} contacts={contacts.map(c=>({id:c.user.id,displayName:c.user.displayName}))} pendingStart={pendingCall} onClearPendingStart={clearPendingCall} showHistory={false}/>
@@ -97,10 +106,16 @@ function OwnedContacts({accountId}:{accountId:string}){
       {handle&&status!=='Connected'&&<Button size="sm" variant="ghost" onClick={()=>setRetry(v=>v+1)}>Retry sync</Button>}
       <SearchField value={filter} onChange={setFilter} placeholder="Search chats"/>
       <div className="flex flex-wrap gap-1" role="group" aria-label="Filter chats">
-        {(['All','Friends','Groups','Requests'] as const).map(item=><button key={item} type="button" aria-pressed={tab===item}
+        {(['All','Friends','Groups','Requests','Archived'] as const).map(item=><button key={item} type="button" aria-pressed={tab===item}
           className={`rounded-full px-2.5 py-2 text-xs font-semibold ${tab===item?'bg-emerald-700 text-white':'bg-s2 text-ink-2'}`}
           onClick={()=>setTab(item)}>{item}</button>)}
       </div>
+      <Sheet open={!!options} onClose={()=>setOptions(null)} title={options?.displayName||'Chat options'} size="sm">
+        {options&&<div className="space-y-2">
+          <p className="text-xs text-ink-3">On this device</p>
+          {(['pinned','muted','archived'] as const).map(key=><Button key={key} block variant="ghost" onClick={()=>toggle(options.id,key)}>{({pinned:['Pin chat','Unpin chat'],muted:['Mute messages','Unmute messages'],archived:['Archive chat','Unarchive chat']})[key][Number(!!prefs[options.id]?.[key])]}</Button>)}
+        </div>}
+      </Sheet>
       <Sheet open={menuSheet} onClose={()=>setMenuSheet(false)} title="Messages menu" size="sm">
         <div className="space-y-2">
           {owner?.handle&&acceptedContacts.length>=2&&<Button block variant="secondary" icon={Users} onClick={()=>{setMenuSheet(false);setGroupName('');setGroupMembers([]);setGroupSheet(true);}}>New encrypted group</Button>}
@@ -179,7 +194,7 @@ function OwnedContacts({accountId}:{accountId:string}){
             >
               <Avatar name={contact.user.displayName} size={44}  />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-bold text-ink">{contact.user.displayName}</p>
+                <p className="truncate text-[15px] font-bold text-ink">{contact.user.displayName}{prefs[contact.user.id]?.pinned&&' · Pinned'}{prefs[contact.user.id]?.muted&&' · Muted'}</p>
                 <p className="truncate font-mono text-xs text-ink-3">{activity[contact.user.id] ? "Encrypted message" : contact.user.username ? "@" + contact.user.username : contact.user.lcCode}</p>
               </div>
             </button>
@@ -195,6 +210,7 @@ function OwnedContacts({accountId}:{accountId:string}){
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => void operation("/api/contacts/cancel", { userId: contact.user.id })}>Cancel</Button>
               </div>
             )}
+            {accepted&&<IconButton icon={MoreVertical} label={'Options for '+contact.user.displayName} onClick={()=>setOptions(contact.user)}/>}
             {accepted && (
               <button
                 type="button"

@@ -20,10 +20,37 @@ export function createMatrixOutbox(scope:string,deviceId:string,senderKey:string
  }
  function current(row:PendingMatrixSend|undefined,transaction:string){if(!row||row.transaction!==transaction)throw new Error('Encrypted retry transaction changed.');return row;}
  function replayable(row:PendingMatrixSend){if(Date.now()<row.createdAt||Date.now()-row.createdAt>300000||row.attempts>=3)throw new Error('Encrypted retry expired or reached its three-attempt limit. Inspect history before forgetting it.');}
+ type Draft={peerId:string;roomId:string;transaction:string;devices:string;createdAt:number};
+ type Sealed=Draft&{key:CryptoKey;iv:Uint8Array<ArrayBuffer>;bytes:ArrayBuffer};
+ const aad=(d:Draft)=>new TextEncoder().encode(JSON.stringify([scope,senderKey,d.roomId,d.peerId,d.devices,d.transaction,d.createdAt]));
+ async function queued(roomId:string,peerId:string){
+  const req=await access(false,(_,store)=>({request:store.getAll(IDBKeyRange.bound('q:','q;'))}));
+  return (req.request.result as Sealed[]).filter(d=>d.roomId===roomId&&d.peerId===peerId).sort((a,b)=>a.createdAt-b.createdAt);
+ }
  return {
+  async enqueue(draft:Draft,text:string){
+   validate({...draft,attempts:0});
+   const plain=new TextEncoder().encode(text);
+   if(!text.trim()||plain.length>16384)throw Error('Enter a message of at most 16 KiB.');
+   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   const iv=crypto.getRandomValues(new Uint8Array(12));
+   const bytes=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(draft)},key,plain);
+   await access(true,(_,store)=>{
+    const count=store.count(IDBKeyRange.bound('q:','q;'));
+    count.onsuccess=()=>{if(count.result>=32)store.transaction.abort();else store.add({...draft,iv,key,bytes},'q:'+draft.transaction);};
+   });
+  },
+  async queueIds(roomId:string,peerId:string){return (await queued(roomId,peerId)).map(d=>d.transaction);},
+  async unseal(roomId:string,peerId:string,transaction:string){
+   const first=(await queued(roomId,peerId))[0];
+   if(!first||first.transaction!==transaction)throw Error('Offline queue changed.');
+   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:first.iv,additionalData:aad(first)},first.key,first.bytes);
+   return {text:new TextDecoder().decode(bytes),devices:first.devices};
+  },
+  discard:(id:string)=>access(true,(_,store)=>{store.delete('q:'+id);}),
   load:()=>access(false,row=>row),
   prepare:(value:Omit<PendingMatrixSend,'attempts'|'body'>)=>access(true,(row,store)=>{if(row)throw new Error('An uncertain encrypted send is pending. Review its original conversation first.');const fresh=validate({...value,attempts:0});store.put(fresh,'current');}),
-  beforeSend:(roomId:string,transaction:string,body:string)=>access(true,(row,store)=>{const pending=current(row,transaction);if(pending.roomId!==roomId)throw new Error('Encrypted retry room changed.');replayable(pending);validateBody(body);if(pending.body!==undefined&&pending.body!==body)throw new Error('Encrypted retry ciphertext changed.');store.put({...pending,body,attempts:pending.attempts+1},'current');}),
+  beforeSend:(roomId:string,transaction:string,body:string)=>access(true,(row,store)=>{const pending=current(row,transaction);if(pending.roomId!==roomId)throw new Error('Encrypted retry room changed.');replayable(pending);validateBody(body);if(pending.body!==undefined&&pending.body!==body)throw new Error('Encrypted retry ciphertext changed.');store.put({...pending,body,attempts:pending.attempts+1},'current');store.delete('q:'+transaction);}),
   complete:(transaction:string)=>access(true,(row,store)=>{current(row,transaction);store.delete('current');}),
   check:replayable,
  };

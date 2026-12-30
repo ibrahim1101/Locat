@@ -395,16 +395,17 @@ export function LiveCallsPanel({
             <Button size="sm" variant="secondary" onClick={toggleMic}>{micMuted ? "Unmute" : "Mute"}</Button>
             <Button size="sm" variant="danger" onClick={()=>void hangUp()}>Hang up</Button>
           </div>}
-          <div className={compact ? "hidden" : "space-y-2 rounded-xl bg-s2/70 p-2"}>
-          <p className="text-sm font-semibold">
+          <div className={compact ? (activeCall.kind==="video"?"fixed right-3 top-[calc(env(safe-area-inset-top)+7rem)] z-40 w-32 overflow-hidden rounded-2xl bg-black shadow-xl":"hidden") : "space-y-2 rounded-xl bg-s2/70 p-2"}>
+          {compact&&activeCall.kind==="video"&&<button type="button" aria-label="Expand floating video" className="absolute inset-0 z-10" onClick={()=>setCompactId("")}/> }
+          <p hidden={compact} className="text-sm font-semibold">
             {activeCall.kind === "video" ? "Video" : "Voice"} call with{" "}
             {contactName(activeCall.callerId === accountId ? activeCall.calleeId : activeCall.callerId)}
           </p>
-          <div className={activeCall.kind === "video" ? "grid grid-cols-2 gap-2" : "hidden"}>
+          <div className={activeCall.kind === "video" ? (compact?"block":"grid grid-cols-2 gap-2") : "hidden"}>
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
-            <video ref={localVideoRef} autoPlay muted playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
+            <video hidden={compact} ref={localVideoRef} autoPlay muted playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={compact?"hidden":"flex flex-wrap items-center gap-2"}>
             <Button size="sm" variant="secondary" icon={micMuted ? MicOff : Mic} onClick={toggleMic}>
               {micMuted ? "Unmute" : "Mute"}
             </Button>

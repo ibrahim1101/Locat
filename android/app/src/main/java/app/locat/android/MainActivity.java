@@ -412,7 +412,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootLayout);
 
         WebSettings s = webView.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.2");
+        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.4");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -754,6 +754,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        if(getIntent().getBooleanExtra("manage_host",false)){startDiscoveryAndRender();return;}
         String deepUrl = extractConnectUrl(getIntent());
         if (deepUrl != null && isAllowedUrl(deepUrl)) {
             prefs.edit().putString(KEY_URL, deepUrl).apply();
@@ -761,7 +762,10 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         String saved = prefs.getString(KEY_URL, null);
-        if (saved == null || saved.isEmpty() || !isAllowedUrl(saved)) {
+        if (PhoneHostService.ORIGIN.equals(saved) && hasHost()) {
+            if(getSharedPreferences("phone-host",MODE_PRIVATE).getBoolean("stopped",false))startDiscoveryAndRender();
+            else launchHost(null);
+        } else if (saved == null || saved.isEmpty() || !isAllowedUrl(saved)) {
             startDiscoveryAndRender();
         } else {
             loadServer(notificationTarget(saved, getIntent()));
@@ -778,6 +782,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if(intent.getBooleanExtra("manage_host",false)){startDiscoveryAndRender();return;}
         String route = intent != null ? intent.getStringExtra("locat_route") : null;
         if (route != null && route.startsWith("/")) {
             String base = prefs.getString(KEY_URL, "");
@@ -942,6 +947,101 @@ public class MainActivity extends AppCompatActivity {
         internalCard.addView(cancelBtn);
     }
 
+    @Override protected void onResume(){
+        super.onResume();
+        PhoneHostService.visible=true;
+        getSystemService(android.app.NotificationManager.class).cancel(1890);
+    }
+    @Override protected void onPause(){
+        PhoneHostService.visible=false;
+        super.onPause();
+    }
+    private boolean restoringDb;
+    private final ActivityResultLauncher<Intent> backupFile=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),result->{
+            if(result.getResultCode()!=RESULT_OK||result.getData()==null||result.getData().getData()==null)return;
+            Uri uri=result.getData().getData();
+            boolean restore=restoringDb;
+            EditText pass=new EditText(this);
+            pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            pass.setHint("Backup password · 12+ characters");
+            new AlertDialog.Builder(this).setTitle(restore?"Restore server databases":"Encrypt server databases")
+                .setMessage("Includes accounts and server messages up to 64 MiB. Export your message history keys separately in Settings. Keep this password safe.")
+                .setView(pass).setNegativeButton("Cancel",null).setPositiveButton(restore?"Restore":"Save",(dialog,which)->{
+                    String secret=pass.getText().toString();pass.setText("");
+                    if(secret.length()<12||secret.length()>256||PhoneHostService.starting||PhoneHostService.snapshot||PhoneHostService.url!=null){
+                        showPickerPage(visibleServers,false,"Stop the server and use a 12–256 character backup password.");return;
+                    }
+                    PhoneHostService.snapshot=true;
+                    showConnectingPage("Processing local backup…");
+                    new Thread(()->{
+                        String resultText;
+                        try{PhoneArchive.run(getApplicationContext(),uri,restore,secret);resultText=restore?"Server restored. Sign in again.":"Encrypted backup saved.";}
+                        catch(Exception e){resultText="Backup operation failed. Check password, file, storage, server status and the 64 MiB limit.";}
+                        finally{PhoneHostService.snapshot=false;}
+                        final String message=resultText;
+                        mainHandler.post(()->{if(!isDestroyed())showPickerPage(visibleServers,false,message);});
+                    },"phone-backup").start();
+                }).show();
+        });
+    private final ActivityResultLauncher<Intent> backupUnlock=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),result->{
+            if(result.getResultCode()!=RESULT_OK)return;
+            Intent pick=new Intent(restoringDb?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType(restoringDb?"*/*":"application/octet-stream");
+            if(!restoringDb)pick.putExtra(Intent.EXTRA_TITLE,"Locat-"+System.currentTimeMillis()+".locatdb");
+            backupFile.launch(pick);
+        });
+    private void chooseBackup(){
+        restoringDb=!new java.io.File(getFilesDir(),"accounts").exists();
+        android.app.KeyguardManager km=getSystemService(android.app.KeyguardManager.class);
+        Intent check=km.createConfirmDeviceCredentialIntent("Locat server backup","Unlock this phone to continue");
+        if(check!=null)backupUnlock.launch(check);
+        else showPickerPage(visibleServers,false,"Set up a device screen lock to manage backups.");
+    }
+    private boolean hasHost(){
+        return new java.io.File(getApplicationInfo().nativeLibraryDir,"liblocatnode.so").isFile();
+    }
+
+    private void launchHost(String wifi){
+        if(PhoneHostService.snapshot)return;
+        final int generation=++scanGeneration;
+        if(PhoneHostService.url==null&&!PhoneHostService.starting){
+            PhoneHostService.failure=null;
+            try{startForegroundService(new Intent(this,PhoneHostService.class).putExtra("wifi",wifi));}
+            catch(Exception e){showPickerPage(visibleServers,false,"Android could not start the foreground server.");return;}
+        }
+        showConnectingPage(PhoneHostService.ORIGIN);
+        mainHandler.post(new Runnable(){
+            int attempts;
+            public void run(){
+                if(isDestroyed()||isFinishing()||generation!=scanGeneration)return;
+                String url=PhoneHostService.url;
+                if(url!=null){
+                    prefs.edit().putString(KEY_URL,PhoneHostService.ORIGIN).apply();
+                    loadServer(url);
+                    if(wifi!=null&&PhoneHostService.lan!=null)showPairing();
+                }else if(PhoneHostService.failure!=null||++attempts>=150){
+                    showPickerPage(visibleServers,false,PhoneHostService.failure!=null?PhoneHostService.failure:"Startup timed out. Check the server notification.");
+                }else mainHandler.postDelayed(this,200);
+            }
+        });
+    }
+    private void showPairing(){
+        String address=PhoneHostService.lan;
+        if(address==null)return;
+        try{
+            int side=Math.min(dp(230),getResources().getDisplayMetrics().widthPixels-dp(64));
+            com.google.zxing.common.BitMatrix code=new com.google.zxing.qrcode.QRCodeWriter().encode(address,com.google.zxing.BarcodeFormat.QR_CODE,side,side);
+            android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(side,side,android.graphics.Bitmap.Config.ARGB_8888);
+            for(int y=0;y<side;y++)for(int x=0;x<side;x++)image.setPixel(x,y,code.get(x,y)?0xff000000:0xffffffff);
+            android.widget.ImageView view=new android.widget.ImageView(this);
+            view.setImageBitmap(image);
+            new AlertDialog.Builder(this).setTitle("Connect on Wi-Fi").setView(view)
+             .setMessage(address+"\nScan from Locat on the other device. Compare this fingerprint before trusting the certificate. Sign-in is required.\n"+PhoneHostService.fingerprint)
+             .setPositiveButton("Done",null).show();
+        }catch(Exception e){showPickerPage(visibleServers,false,"QR unavailable. Connect to "+address);}
+    }
     private void loadServer(String url) {
         if (!isAllowedUrl(url)) {
             showPickerPage(new ArrayList<>(), false, "Public servers must use HTTPS.");
@@ -953,11 +1053,11 @@ public class MainActivity extends AppCompatActivity {
         pendingHostStart = false;
         loadFailed = false;
         animateCard();
-        showConnectingPage(url);
+        showConnectingPage(url.split("#",2)[0]);
         pendingLoadTimeout = () -> {
             loadFailed = true;
             webView.stopLoading();
-            showConnectionError(url, "Timed out waiting for server response (12s).");
+            showConnectionError(url.split("#",2)[0], "Timed out waiting for server response (12s).");
         };
         mainHandler.postDelayed(pendingLoadTimeout, 12_000);
         webView.loadUrl(url);
@@ -1110,7 +1210,7 @@ public class MainActivity extends AppCompatActivity {
         internalScroll.setVisibility(View.VISIBLE);
         internalCard.removeAllViews();
 
-        addBadge("LOCAT  /  ANDROID    ·    1.0.2");
+        addBadge("LOCAT  /  ANDROID    ·    1.0.4");
 
         TextView title = new TextView(this);
         title.setText("Choose your server");
@@ -1166,11 +1266,69 @@ public class MainActivity extends AppCompatActivity {
         serverHelp.setTextSize(16);
         internalCard.addView(serverHelp);
         TextView instructions = new TextView(this);
-        instructions.setText("Start Locat in Termux first. This server has its own accounts, chats and files. Keep Termux running.");
+        boolean embedded=hasHost(), running=PhoneHostService.url!=null;
+        instructions.setText(embedded ? (running ? "Running · "+(PhoneHostService.lan==null?"This phone only":PhoneHostService.lan)
+            : "Host chats and calls without a PC. This app has its own accounts and data. Wi-Fi sharing is optional.")
+            : "Start Locat in Termux first. Keep Termux running.");
         instructions.setTextColor(secondaryText);
         instructions.setPadding(0, dp(6), 0, dp(10));
         internalCard.addView(instructions);
-        Button openFull = makeButton("Open full Locat", true);
+        if(embedded){
+            TextView details=new TextView(this);
+            java.io.File data=new java.io.File(getFilesDir(),"accounts");
+            long bytes=0;
+            java.io.File[] dbs=data.listFiles();
+            if(dbs!=null)for(java.io.File db:dbs)bytes+=db.length();
+            details.setTextColor(secondaryText);
+            details.setText("Database · "+android.text.format.Formatter.formatFileSize(this,bytes)
+                +"   Free · "+android.text.format.Formatter.formatFileSize(this,getFilesDir().getUsableSpace())
+                +(running?"\nActive sessions in last 90 seconds · "+PhoneHostService.recent:""));
+            internalCard.addView(details);
+            android.widget.CheckBox battery=new android.widget.CheckBox(this);
+            battery.setText("Stop at 20% battery when unplugged");
+            battery.setTextColor(primaryText);
+            android.content.SharedPreferences settings=getSharedPreferences("phone-host",MODE_PRIVATE);
+            battery.setChecked(settings.getBoolean("battery",false));
+            battery.setOnCheckedChangeListener((button,checked)->settings.edit().putBoolean("battery",checked).apply());
+            internalCard.addView(battery);
+            Button startCore=makeButton(running?"Open phone server":"Start on this phone",true);
+            startCore.setOnClickListener(v->launchHost(null));
+            internalCard.addView(startCore);
+            if(running){
+                if(PhoneHostService.lan!=null){
+                    Button pair=makeButton("Show connection QR",false);
+                    pair.setOnClickListener(v->showPairing());
+                    internalCard.addView(pair);
+                }
+                Button stop=makeButton("Stop phone server",false);
+                stop.setOnClickListener(v->{
+                    prefs.edit().remove(KEY_URL).apply();
+                    stopService(new Intent(this,PhoneHostService.class));
+                    mainHandler.postDelayed(()->showPickerPage(visibleServers,false,"Server stopped."),400);
+                });
+                internalCard.addView(stop);
+            }else{
+                Button share=makeButton("Start with private Wi-Fi",false);
+                share.setOnClickListener(v->{
+                    android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+                    android.net.Network net=cm.getActiveNetwork();
+                    android.net.NetworkCapabilities cap=cm.getNetworkCapabilities(net);
+                    android.net.LinkProperties links=cm.getLinkProperties(net);
+                    if(cap!=null&&cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)&&links!=null){
+                        for(android.net.LinkAddress addr:links.getLinkAddresses()){
+                            String ip=addr.getAddress().getHostAddress();
+                            if(ip!=null&&ip.startsWith("192.168.")){launchHost(ip);return;}
+                        }
+                    }
+                    showPickerPage(visibleServers,false,"Join a private 192.168.x.x Wi-Fi network first.");
+                });
+                internalCard.addView(share);
+                Button backup=makeButton(new java.io.File(getFilesDir(),"accounts").exists()?"Save encrypted backup":"Restore encrypted backup",false);
+                backup.setOnClickListener(v->chooseBackup());
+                internalCard.addView(backup);
+            }
+        }
+        Button openFull = makeButton(embedded?"Open existing Termux server":"Open full Locat", !embedded);
         openFull.setOnClickListener(v -> {
             String local = "http://127.0.0.1:18787";
             prefs.edit().putString(KEY_URL, local).apply();
@@ -1278,6 +1436,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showConnectionError(String url, String reason) {
+        if(url!=null&&url.contains("#host=")){showConnectionError(PhoneHostService.ORIGIN,reason);return;}
         showingInternalPage = true;
         webView.setVisibility(View.GONE);
         internalScroll.setVisibility(View.VISIBLE);

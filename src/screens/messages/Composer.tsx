@@ -6,14 +6,14 @@ import { ActionMenu, IconButton, cn, formatDuration } from "@/ui";
 export type ComposerProps = {
   draft: ComposerDraft; capabilities: ComposerCapabilities; replyTo?: MessageView; editing?: MessageView;
   onDraft(d: ComposerDraft): void; onSend(): void; onCancelContext(): void;
-  onAttach(kind: "image" | "file" | "location" | "gif" | "video" | "doodle" | "sticker"): void; onSchedule(): void; onVoice(sec: number): void;
+  onAttach(kind: "image" | "file" | "location" | "gif" | "video" | "doodle" | "sticker"): void; onSchedule(): void; onVoice(sec: number): void; liveVoice?:boolean;
 };
 
 /**
  * Message composer. Collects input only. Sending hands the draft to
  * `onSend`, which the live adapter routes into Locat's encrypt → outbox pipeline.
  */
-export function Composer({ draft, capabilities: cap, replyTo, editing, onDraft, onSend, onCancelContext, onAttach, onSchedule, onVoice }: ComposerProps) {
+export function Composer({ draft, capabilities: cap, replyTo, editing, onDraft, onSend, onCancelContext, onAttach, onSchedule, onVoice, liveVoice }: ComposerProps) {
   const [menu, setMenu] = useState(false);
   const [rec, setRec] = useState<number | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -52,7 +52,7 @@ export function Composer({ draft, capabilities: cap, replyTo, editing, onDraft, 
             <IconButton icon={Smile} label="Emoji and GIF" size="sm" className="mb-1.5 -mr-1.5" onClick={() => onAttach("gif")} disabledReason={r(cap.gif)} />
           </div>
           {canSend ? <IconButton icon={SendHorizontal} label={editing ? "Save edit" : "Send"} tone="ember" onClick={onSend} data-testid="composer-send" />
-            : <IconButton icon={Mic} label="Record voice message (max 60s)" onClick={() => setRec(0)} disabledReason={r(cap.voice)} data-testid="composer-voice" />}
+            : <IconButton icon={Mic} label="Record voice message (max 60s)" onClick={() => liveVoice?onVoice(0):setRec(0)} disabledReason={r(cap.voice)} data-testid="composer-voice" />}
         </div>)}
       <ActionMenu open={menu} onClose={() => setMenu(false)} title="Share in conversation" actions={[
         { id: "image", label: "Photo (original quality)", icon: ImageIcon, onSelect: () => onAttach("image"), disabledReason: r(cap.image) },

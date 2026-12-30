@@ -42,13 +42,16 @@ function AccountMatrixOwner({accountId,children}:{accountId:string;children:Reac
      void value?.close().catch(()=>{});
    };
  },[accountId]);
+ useEffect(()=>{
+   if(handle?.phoneAlerts)void handle.phoneAlerts(true).catch(()=>{});
+ },[handle]);
  function stop(){
    forgetMessaging(accountId);
    pending.current?.abort();
    if(closing.current)return closing.current;
    const value=current.current;
    if(alive.current)setStopping(true);
-   const task=(async()=>{try{await value?.close();}finally{
+   const task=(async()=>{try{if(value?.phoneAlerts)await value.phoneAlerts(false).catch(()=>{});await value?.close();}finally{
      current.current=null;closing.current=null;
      if(alive.current){setHandle(null);setStopping(false);setResumeError('');}
    }})();

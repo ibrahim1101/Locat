@@ -1,3 +1,4 @@
+import {createPhoneAlerts} from './phoneAlerts.mjs';
 import {createRemoteStatusHandler} from './remoteInfrastructure.mjs';
 import { generateTotpSecret, totpOtpAuthUri, verifyTotpCode } from './totp.mjs';
 import { createChallengeStore, toBase64Url, verifyPasskeyAssertion, verifyPasskeyRegistration } from './webauthn.mjs';
@@ -130,12 +131,15 @@ function cookie(req) {
   const match = /(?:^|;\s*)locat_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? "");
   return match?.[1] ?? null;
 }
+// Only report a count to the private Android parent process.
+const phoneSessions=new Map();
 function sessionUser(req) {
   const token = cookie(req);
   if (!token) return null;
   const digest = createHash("sha256").update(token).digest("hex");
   const user=db.sessionUser(digest,Date.now())??null;
   if(user&&req.headers['x-locat-account']!==undefined&&req.headers['x-locat-account']!==user.id)throw Object.assign(new Error('Signed-in account changed; reopen this tool'),{status:403});
+  if(user&&process.env.LOCAT_EMBEDDED_PHONE==='1'&&phoneSessions.size<1000)phoneSessions.set(digest,Date.now());
   return user;
 }
 function setCookie(token, maxAge, secure) {
@@ -144,8 +148,9 @@ function setCookie(token, maxAge, secure) {
 import {deviceMedia} from './deviceMedia.mjs';
 const deviceSources=deviceMedia(sessionUser,json,db);
 const sessionSecurity=createSessionSecurityHandler({db,sessionUser,sessionToken:cookie,body,json,scrypt,serialized});
-const matrixGateway = createMatrixGateway({provider:matrix,store:db.matrixBindings,conversations:db.matrixConversations,sessionUser,sessionToken:cookie,deviceActor:(req,userId,session)=>{const actor=verifyLinkProof(userId,session,req.headers['x-locat-device-proof']);db.link.owned(userId,actor);return actor;},body,json});
-const matrixBinding = createMatrixBindingHandler({store:db.matrixBindings,provider:matrix,provisioner:matrixProvisioner,conversations:db.matrixConversations,body,json,audit:db.audit});
+const phoneAlerts=process.env.LOCAT_EMBEDDED_PHONE==='1'&&host==='127.0.0.1'?createPhoneAlerts(db,()=>process.stdout.write('LOCAT_MESSAGE\n')):null;
+const matrixGateway = createMatrixGateway({phoneAlerts,provider:matrix,store:db.matrixBindings,conversations:db.matrixConversations,sessionUser,sessionToken:cookie,deviceActor:(req,userId,session)=>{const actor=verifyLinkProof(userId,session,req.headers['x-locat-device-proof']);db.link.owned(userId,actor);return actor;},body,json});
+const matrixBinding = createMatrixBindingHandler({phoneAlerts,store:db.matrixBindings,provider:matrix,provisioner:matrixProvisioner,conversations:db.matrixConversations,body,json,audit:db.audit});
 const linkHandler = createLinkHandler({store:db.link,sessionUser,sessionToken:cookie,body,json,audit:db.audit,connectivity,matrixBinding});
 const privateHandler = createPrivateHandler({store:db.privateStore,sessionUser,sessionToken:cookie,body,json});
 const remoteStatusHandler = createRemoteStatusHandler({sessionUser,json});
@@ -947,7 +952,21 @@ const listener = (req, res) => {
     if (!error.status) console.error(error);
   });
 };
-const server = (tlsOptions ? createHttpsServer(tlsOptions, listener) : createHttpServer(listener)).listen(port, host, () => console.log("Locat development API listening on " + host + ":" + port));
+const server = (tlsOptions ? createHttpsServer(tlsOptions, listener) : createHttpServer(listener)).listen(port, host, () => {
+  if(process.env.LOCAT_EMBEDDED_PHONE==='1'&&host==='127.0.0.1'){
+    // Private parent pipe only. Never emit the host ticket in a log or URL query.
+    const ready=()=>process.stdout.write('LOCAT_READY '+(db.issueHostTicket()??'signed-in')+'\n');
+    if(homeServer&&!homeServer.listening)homeServer.once('listening',ready);
+    else ready();
+    process.stdin.on('end',()=>process.kill(process.pid,'SIGTERM'));
+    process.stdin.resume();
+    setInterval(()=>{
+      const now=Date.now();
+      for(const [id,time] of phoneSessions)if(now-time>90000||!db.sessionUser(id,now))phoneSessions.delete(id);
+      process.stdout.write('LOCAT_COUNT '+phoneSessions.size+'\n');
+    },15000).unref();
+  }else console.log("Locat development API listening on " + host + ":" + port);
+});
 
 const realtime = attachRealtime(server,{deviceSources,requestOrigin:req=>requestOrigin(req,config),sessionUser});
 
