@@ -26,7 +26,7 @@ test('private room bootstrap is pair-idempotent, encrypted, bounded to accepted 
   assert.equal(db.matrixConversations.permits(alice,result.roomId),false);await assert.rejects(create(alice,bob),{status:404});db.requestContact(alice,bob);db.respondContact(bob,alice,true);db.block(alice,bob,true);assert.deepEqual(db.matrixConversations.inbox(bob),[]);assert.equal(db.matrixConversations.permits(bob,result.roomId),false);
   db.requestContact(alice,eve);db.respondContact(eve,alice,true);mode='hold';const pending=create(alice,eve);while(!release)await new Promise(resolve=>setTimeout(resolve,5));await assert.rejects(create(eve,alice),{status:409});valid=false;release();await assert.rejects(pending,{status:401});assert.equal(count,2);valid=true;assert.equal((await create(alice,eve)).created,false);assert.equal(count,2);
   db.requestContact(bob,eve);db.respondContact(eve,bob,true);mode='invalid';await assert.rejects(create(bob,eve),{status:502});await assert.rejects(create(eve,bob),{status:409});assert.equal(count,3);
-  db.close();db=openDatabase(join(root,'db.sqlite'));assert.equal((await create(alice,eve)).roomId,'!synthetic2:matrix.test');assert.equal(db.health().schemaVersion,26);
+  db.close();db=openDatabase(join(root,'db.sqlite'));assert.equal((await create(alice,eve)).roomId,'!synthetic2:matrix.test');assert.equal(db.health().schemaVersion,27);
  }finally{release?.();if(upstream)await new Promise(resolve=>upstream.close(resolve));db?.close();await rm(root,{recursive:true,force:true});}
 });
 

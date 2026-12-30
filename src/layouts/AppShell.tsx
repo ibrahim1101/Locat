@@ -1,3 +1,4 @@
+import {PersonalEffects,IncomingStyle} from '../integration/Personal';
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { CloudOff, HardDrive, KeyRound, Megaphone, Pause, PhoneIncoming, Play, ShieldAlert, SkipForward, X } from "lucide-react";
@@ -70,9 +71,9 @@ function ServerNoticeStrip() {
   }, [adapter.mode, connection.mode, user?.id]);
   return (
     <>
-      {!inChats && incomingCall && incomingCall.id !== hiddenCall && user && (
+      <PersonalEffects/>{!inChats && incomingCall && incomingCall.id !== hiddenCall && user && (
         <div role="status" className="flex shrink-0 items-center gap-2 bg-ember/15 px-4 py-2 text-xs font-semibold text-ember hairline">
-          <PhoneIncoming className="size-4 shrink-0 animate-pulse" aria-hidden />
+          <IncomingStyle/><PhoneIncoming className="size-4 shrink-0 animate-pulse" aria-hidden />
           <span className="min-w-0 flex-1 truncate">Incoming {incomingCall.kind === "video" ? "video" : "voice"} call from {incomingCall.callerName || "Contact"}</span>
           <Button size="sm" variant="primary" onClick={() => { setIncomingCall(null); nav("/messages"); }}>Open call</Button>
           <Button size="sm" variant="ghost" onClick={() => { const id = incomingCall.id; setIncomingCall(null); void accountRequest("/api/calls/respond", user.id, { id, accept: false }).catch(() => {}); }}>Decline</Button>

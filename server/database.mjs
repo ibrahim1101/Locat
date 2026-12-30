@@ -12,7 +12,7 @@ import {writeServerSnapshot} from './backupSnapshot.mjs';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-export const DATABASE_SCHEMA_VERSION=26;
+export const DATABASE_SCHEMA_VERSION=27;
 
 /** Versioned relational store. Each write is durable before the API responds. */
 export function openDatabase(filename) {
@@ -181,6 +181,11 @@ export function openDatabase(filename) {
   if (version < 26) sql.exec(`BEGIN IMMEDIATE;
     CREATE TABLE matrixGroups (roomId TEXT PRIMARY KEY, name TEXT NOT NULL, creatorId TEXT NOT NULL, membersJson TEXT NOT NULL, createdAt INTEGER NOT NULL);
     PRAGMA user_version = 26; COMMIT;`);
+  if(version<27)sql.exec(`BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS coveredMessages(id TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, recipient TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, remaining INTEGER NOT NULL, expires INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS covered_sender ON coveredMessages(sender);
+    CREATE INDEX IF NOT EXISTS covered_expiry ON coveredMessages(expires);
+    PRAGMA user_version=27; COMMIT;`);
   const userById = sql.prepare('SELECT * FROM users WHERE id = ?');
   const userByName = sql.prepare('SELECT * FROM users WHERE username = ?');
   return {
@@ -252,6 +257,14 @@ export function openDatabase(filename) {
     matrixBindings,
     matrixConversations:matrixConversationStore(sql,matrixBindings),
     privateStore: privateStore(sql),
+    cover(sender,recipient,payload,views){
+      sql.prepare('DELETE FROM coveredMessages WHERE expires<=? OR remaining=0').run(Date.now());
+      if(sql.prepare('SELECT count(*) AS n FROM coveredMessages WHERE sender=?').get(sender).n>=256)return null;
+      const id=randomBytes(24).toString('hex');
+      sql.prepare('INSERT INTO coveredMessages VALUES(?,?,?,?,?,?)').run(id,sender,recipient,payload,views,Date.now()+7*86400000);
+      return id;
+    },
+    reveal:(id,sender,recipient)=>sql.prepare('UPDATE coveredMessages SET remaining=remaining-1 WHERE id=? AND sender=? AND recipient=? AND remaining>0 AND expires>? RETURNING payload,remaining').get(id,sender,recipient,Date.now()),
     acceptedContact: (a,b) => { const [low,high]=[a,b].sort(); return !!sql.prepare("SELECT 1 FROM contacts WHERE lowId=? AND highId=? AND status='accepted'").get(low,high); },
     savePrivacy: (id,profile,username,requests) => sql.prepare('UPDATE users SET profileVisibility=?,usernameVisibility=?,allowContactRequests=? WHERE id=?').run(profile,username,Number(requests),id),
     cancelContact: (a,b) => { const [low,high]=[a,b].sort(); return sql.prepare("DELETE FROM contacts WHERE lowId=? AND highId=? AND requesterId=? AND status='pending'").run(low,high,a); },

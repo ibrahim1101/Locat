@@ -522,6 +522,22 @@ async function handle(req, res, config) {
     const since = Number(url.searchParams.get("since") ?? "0") || 0;
     return json(res, 200, callStore.pullSignals(user.id, id, since));
   }
+  if (url.pathname==='/api/covered' && req.method==='POST'){
+    if(req.headers.origin!==trustedOrigin)return json(res,403,{error:'Origin mismatch'});
+    const user=sessionUser(req);
+    if(!user||req.headers['x-locat-account']!==user.id)return json(res,403,{error:'Account changed'});
+    const input=await authenticatedBody(req,user,16000);
+    if(typeof input?.peer!=='string'||!db.acceptedContact(user.id,input.peer)||db.blocked(user.id,input.peer))return json(res,403,{error:'Accepted contact required'});
+    if(input.op==='cover'&&Number.isInteger(input.views)&&input.views>=1&&input.views<=99&&typeof input.payload==='string'&&/^[A-Za-z0-9+/]{38,14000}={0,2}$/.test(input.payload)){
+      const id=db.cover(user.id,input.peer,input.payload,input.views);
+      return id?json(res,201,{id}):json(res,429,{error:'Private message storage full'});
+    }
+    if(input.op==='reveal'&&typeof input.id==='string'&&/^[a-f0-9]{48}$/.test(input.id)){
+      const row=db.reveal(input.id,input.peer,user.id);
+      return row?json(res,200,row):json(res,410,{error:'Expired or no views left.'});
+    }
+    return json(res,400,{error:'Invalid private message'});
+  }
   if (["/api/calls/start", "/api/calls/respond", "/api/calls/end", "/api/calls/signal"].includes(url.pathname) && req.method === "POST") {
     if (req.headers.origin !== trustedOrigin) return json(res, 403, { error: "Origin mismatch" });
     const user = sessionUser(req);

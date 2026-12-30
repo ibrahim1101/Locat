@@ -1,3 +1,6 @@
+import {useShortcuts} from '../integration/useShortcuts';
+import {useState} from 'react';
+import {Sheet,Button} from '@/ui';
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { ChevronsLeft, Command, Home, LayoutGrid, MessageCircle, Clapperboard, ShieldCheck } from "lucide-react";
 import { CATEGORY_LABEL, MODULES, type ModuleCategory, type ModuleDef } from "@/app/registry";
@@ -65,7 +68,10 @@ const MEDIA = ["/cinema", "/music", "/photos"];
 /** Android / phone bottom navigation: 5 destinations, 64px + system inset. */
 export function MobileNav({ lastMedia }: { lastMedia: string }) {
   const { pathname } = useLocation();
-  const { connection } = useSession();
+  const { connection,user } = useSession();
+  const {prefs,change,hold}=useShortcuts(user?.id);
+  const [quick,show]=useState(false);
+  const nav=useNavigate();
   const items = [
     { to: "/messages", label: "Chats", icon: MessageCircle, match: (p: string) => p.startsWith("/messages") },
     { to: lastMedia, label: "Media", icon: Clapperboard, match: (p: string) => MEDIA.some((m) => p.startsWith(m)) },
@@ -74,12 +80,16 @@ export function MobileNav({ lastMedia }: { lastMedia: string }) {
     { to: "/modules", label: "More", icon: LayoutGrid, match: (p: string) => !["/messages", "/home", "/vault", ...MEDIA].some((m) => p.startsWith(m)) },
   ];
   return (
-    <nav aria-label="Primary" className="pointer-events-none shrink-0 px-3 pb-safe pt-1">
+    <><Sheet open={quick} onClose={()=>show(false)} title="Favourites" size="sm"><div className="space-y-2">
+    {!Object.values(prefs).includes('star')&&<p className="text-sm text-ink-2">Hold a module on the sphere to favourite it.</p>}
+    {MODULES.filter(m=>prefs[m.id]==='star').map(m=><Button key={m.id} block icon={m.icon} onClick={()=>{show(false);nav(m.route);}}>{m.name}</Button>)}
+    {MODULES.filter(m=>prefs[m.id]==='hidden').map(m=><Button key={m.id} block variant="ghost" onClick={()=>change(m.id,'')}>Restore {m.name}</Button>)}
+    </div></Sheet><nav aria-label="Primary" className="pointer-events-none shrink-0 px-3 pb-safe pt-1">
       <div className="floating-dock pointer-events-auto mx-auto mb-2 flex h-[62px] max-w-md items-center justify-around rounded-full px-2">
         {items.map((it) => {
           const on = it.match(pathname); const I = it.icon;
           return (
-            <NavLink key={it.label} to={it.to} data-testid={`tab-${it.label.toLowerCase()}`} aria-current={on ? "page" : undefined} className="group flex flex-1 flex-col items-center justify-center gap-0.5 py-1">
+            <NavLink {...(it.label==='Home'?hold(()=>show(true)): {})} draggable={false} key={it.label} to={it.to} data-testid={`tab-${it.label.toLowerCase()}`} aria-current={on ? "page" : undefined} className="group flex flex-1 flex-col items-center justify-center gap-0.5 py-1">
               <span className={cn("relative grid h-8 w-12 place-items-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90", on ? "bg-ember text-ember-ink shadow-ember scale-105" : "text-ink-3 group-hover:text-ink")}>
                 <I className="size-[19px]" aria-hidden />
                 {it.label === "Chats" && connection.pendingOutbox > 0 && <span className="absolute right-2 top-1 size-2 rounded-full bg-warn ring-2 ring-canvas" aria-label="Pending messages" />}
@@ -89,6 +99,6 @@ export function MobileNav({ lastMedia }: { lastMedia: string }) {
           );
         })}
       </div>
-    </nav>
+    </nav></>
   );
 }

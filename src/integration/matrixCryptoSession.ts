@@ -84,7 +84,7 @@ export async function openMatrixCryptoSession(binding:MatrixSessionBinding,signa
     else if(client.getSyncState()==='ERROR')client.retryImmediately();
    },
    async phoneAlerts(enabled){
-    if(!bound||closed||window.location.origin!=='http://127.0.0.1:18789')return;
+    if(!bound||closed||window.location.origin!=='http://127.0.0.1:18790')return;
     const muted=Object.entries(chatPrefs(binding.accountId)).filter(([,v])=>v.muted).map(([id])=>id);
     await link.request('matrix/phone-alerts',{enabled,muted});
    },

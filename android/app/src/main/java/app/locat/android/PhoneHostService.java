@@ -14,7 +14,7 @@ import okhttp3.tls.HeldCertificate;
 
 /** Owns one private, packaged Node process. Nothing executable is downloaded at runtime. */
 public final class PhoneHostService extends Service {
-    static final String ORIGIN="http://127.0.0.1:18789";
+    static final String ORIGIN="http://127.0.0.1:18790";
     static volatile String url, lan, fingerprint, failure;
     static volatile boolean starting, visible;
     static volatile boolean snapshot;
@@ -112,7 +112,7 @@ public final class PhoneHostService extends Service {
             env.put("TMPDIR",getCacheDir().getAbsolutePath());
             env.put("LOCAT_DATABASE_FILE",new File(data,"locat.sqlite").getAbsolutePath());
             env.put("LOCAT_STATIC_DIR",new File(root,"dist").getAbsolutePath());
-            env.put("LOCAT_HOST","127.0.0.1");env.put("LOCAT_PORT","18789");
+            env.put("LOCAT_HOST","127.0.0.1");env.put("LOCAT_PORT","18790");
             env.put("LOCAT_LAN_DISCOVERY","0");env.put("LOCAT_LAN_MODE","0");
             env.put("LOCAT_REQUIRE_SETUP","1");env.put("LOCAT_EMBEDDED_PHONE","1");
             if(ip!=null){stage="preparing Wi-Fi certificate";configureWifi(env,data,ip);}

@@ -11,8 +11,8 @@ android {
         applicationId 'app.locat.android'
         minSdk 26
         targetSdk 35
-        versionCode 14
-        versionName '1.0.4'
+        versionCode 15
+        versionName '1.0.5'
         manifestPlaceholders = [locatLabel: 'Locat Client', locatScheme: 'locat']
     }
 
@@ -27,9 +27,9 @@ android {
     buildTypes {
         debug {
             if (project.hasProperty('phoneHost')) {
-                applicationIdSuffix '.phone'
+                applicationIdSuffix '.fresh'
                 versionNameSuffix '-phone'
-                manifestPlaceholders = [locatLabel: 'Locat Phone', locatScheme: 'locat-phone']
+                manifestPlaceholders = [locatLabel: 'Locat Fresh', locatScheme: 'locat-fresh']
             } else if (project.hasProperty('locatPreview')) {
                 applicationIdSuffix '.preview'
                 versionNameSuffix '-preview'

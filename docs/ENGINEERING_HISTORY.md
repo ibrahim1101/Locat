@@ -45,3 +45,14 @@ Two separate Chromium sessions on Linux compared matching device codes and excha
 Group delivery has not passed this acceptance test. The queue drains in the original chat. Message removal leaves encrypted history. Database backups exclude local decryption keys and shared files. Hardware acceptance remains open for Android process startup, private Wi-Fi pairing, foreground service limits, background alerts, voice recording, video calls and Windows delivery. This debug build uses a separate application ID. No production deployment.
 
 Final checks passed for TypeScript, lint, the production web build, 345 frontend tests and 168 backend tests.
+
+## 2026-12-31 · Locat Fresh 1.0.5 Android test
+
+The prior debug signing key was unavailable. Fresh uses its own package, data directory and phone port 18790. Preserve the previous installation. For this test APK the existing Android debug resources, dependencies and ARM64 runtime were reused. The app classes were rebuilt with D8 from the prior project bytecode plus the compiled StoreKeys listener, matching the Java registration and port changes. The compiled manifest and resources were updated for the new package and version before alignment and signing. No signing material is in the repo.
+
+Cinema uses a viewport-triggered frame fallback. Music adds bounded ID3 artwork, playback speed and persistent fade-out. Home prioritises non-overlapping front icons, long presses and favourites. Hiding removes a shortcut only. Personalisation is local. Vault and Secrets use an optional Keystore copy of the data key for embedded Android 11+ with supported WebView, strong biometric or device credential. The existing passphrase wrapper and recovery stay intact. Contact verification is collapsed, with trust checks unchanged.
+
+Schema 27 adds recipient-bound limited-view ciphertext for direct chat. Matrix carries the random key, the same Locat server releases ciphertext on authenticated account requests. Android unlock is a client check. A modified client, retained ciphertext and key, screenshots or restored backups can defeat view limits. A request consumes a view even if interrupted. Expiry is enforced on access, expired rows are pruned on sends. No retroactive recall or group view limits.
+
+Fixed initial menu test failures and backup verifier manifest mismatch. Typecheck, lint, production build, signature v2/v3 and zip alignment checked. The ZIP matches the APK. Extracted phone core served ready and UI on loopback under desktop Node. Physical installation, biometric prompts, album/codec support, incoming call audio and multi-device Matrix require device acceptance.
+Final test:all passed 346 UI and 169 server tests, including a concurrent last-view API request and restart persistence.

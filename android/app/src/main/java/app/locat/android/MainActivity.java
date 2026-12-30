@@ -459,6 +459,7 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         }, "LocatBiometric");
+        StoreKeys.attach(webView);
 
         webView.addJavascriptInterface(new Object() {
             @JavascriptInterface

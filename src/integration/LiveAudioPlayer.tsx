@@ -1,3 +1,4 @@
+import {trackArt} from './trackArt';
 import { ChevronLeft, MoreVertical, Music2, Play, Pause, Repeat, SlidersHorizontal, SkipBack, SkipForward, Volume2, VolumeX, FileText } from "lucide-react";
 import { activeLyricIndex, parseLrc, type LyricLine } from "../lib/lrcLyrics";
 import { safeMediaUrl } from "./mediaSource";
@@ -45,7 +46,11 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
   }, [item]);
   const [sleepMode, setSleepMode] = useState<"off" | "15" | "30" | "60" | "end">("off");
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
-  const [crossfade, setCrossfade] = useState(false);
+  const [rate,setRate]=useState(()=>Number(localStorage.getItem('music.rate'))||1);
+  const [crossfade, setCrossfade] = useState(()=>localStorage.getItem('music.fade')==='1');
+  const hue=Array.from(item?.name??"").reduce((n,c)=>(n*31+c.charCodeAt(0))%360,0);
+  useEffect(()=>{if(audio.current)audio.current.playbackRate=rate;localStorage.setItem('music.rate',String(rate));},[rate]);
+  useEffect(()=>{localStorage.setItem('music.fade',crossfade?'1':'0');if(!crossfade&&audio.current)audio.current.volume=playback.volume;},[crossfade,playback.volume]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"none" | "lyrics" | "queue">("none");
   useEffect(() => {
@@ -61,6 +66,28 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
   const [error, setError] = useState("");
   const [source, setSource] = useState<{ id: string; url: string } | null>(null);
   const url = source?.id === id ? source.url : '';
+  const [art,showArt]=useState<{url:string;image:string}>();
+  useEffect(()=>{
+    if(!url)return;
+    let image='';
+    const abort=new AbortController();
+    const limit=1024*1024;
+    void fetch(url,{headers:{Range:'bytes=0-'+(limit-1)},signal:abort.signal}).then(async response=>{
+      if(!response.ok||!response.body)return;
+      const reader=response.body.getReader(),bytes=new Uint8Array(limit);
+      let used=0;
+      try{
+        while(used<limit){
+          const {done,value}=await reader.read();if(done)break;
+          bytes.set(value.subarray(0,limit-used),used);used+=Math.min(value.length,limit-used);
+          if(used>=10&&(bytes[0]!==73||bytes[1]!==68||bytes[2]!==51))return;
+        }
+        const blob=trackArt(bytes.subarray(0,used));
+        if(blob&&!abort.signal.aborted){image=URL.createObjectURL(blob);showArt({url,image});}
+      }finally{void reader.cancel().catch(()=>{});}
+    }).catch(()=>{});
+    return()=>{abort.abort();if(image)URL.revokeObjectURL(image);};
+  },[url]);
   const file = item?.file;
   const streamUrl = item ? safeMediaUrl(item) : null;
 
@@ -171,7 +198,7 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
   if (!item) return null;
 
   return (
-    <section className="relative flex min-h-full flex-col justify-between overflow-y-auto bg-canvas p-5 sm:p-8 animate-rise" aria-label="Music player">
+    <section style={{backgroundImage:`radial-gradient(ellipse at 20% 0%,hsl(${hue} 75% 53%/.32),transparent 68%),radial-gradient(ellipse at 90% 35%,hsl(${hue+70} 85% 48%/.19),transparent 65%)`}} className="relative flex min-h-full flex-col justify-between overflow-y-auto bg-canvas p-5 sm:p-8 animate-rise" aria-label="Music player">
       <div className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-ember/14 blur-[90px]" aria-hidden />
       <audio
         ref={audio}
@@ -193,7 +220,7 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
           setPlayback(old => ({ ...old, position }));
         }}
         onLoadedMetadata={event => {
-          const element = event.currentTarget, duration = element.duration;
+          const element = event.currentTarget, duration = element.duration; element.playbackRate=rate;element.volume=playback.volume;
           if (!url) return;
           if (restoredSource.current !== url) {
             restoredSource.current = url;
@@ -216,8 +243,8 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
         </div>
 
         {/* Apple Music Artwork Card */}
-        <div className="mx-auto flex aspect-square w-56 max-w-full flex-col items-center justify-center rounded-[2rem] bg-gradient-to-br from-ember/30 via-s2 to-s1 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.85)] hairline sm:w-64">
-          {playback.playing ? (
+        <div style={{backgroundImage:`radial-gradient(circle at 75% 20%,hsl(${hue+55} 90% 74%),transparent 65%),linear-gradient(135deg,hsl(${hue} 60% 45%),hsl(${hue+95} 72% 15%))`,transform:playback.playing?'scale(1)':'scale(.91)'}} className="mx-auto flex aspect-square w-[min(76vw,34dvh)] transition-transform duration-500 max-w-full flex-col items-center justify-center rounded-[2rem] bg-gradient-to-br from-ember/30 via-s2 to-s1 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.85)] hairline sm:w-80">
+          {art&&art.url===url?<img className="size-full rounded-[2rem] object-cover" alt="Album artwork" src={art.image}/>:playback.playing ? (
             <div className="flex h-12 items-end gap-1.5" aria-hidden>
               <span className="w-1.5 rounded-full bg-ember animate-eq" style={{ height: "100%", animationDelay: "0s" }} />
               <span className="w-1.5 rounded-full bg-ember animate-eq" style={{ height: "100%", animationDelay: "0.2s" }} />
@@ -308,11 +335,12 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
         </div>
 
         <Sheet open={optionsOpen} onClose={() => setOptionsOpen(false)} title="Music settings & library" size="sm">
+          <label className="mb-4 flex items-center justify-between font-semibold">Playback speed<select className="premium-select" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,1.75,2].map(n=><option key={n} value={n}>{n}×</option>)}</select></label>
           <div className="space-y-3">
             <a href="/equalizer" className="flex min-h-11 items-center gap-2 rounded-xl bg-s2 px-4 text-sm font-semibold text-ink transition-colors hover:bg-s3"><SlidersHorizontal size={16} aria-hidden="true" />Open Equalizer</a>
             <Button block variant="ghost" onClick={() => { setOptionsOpen(false); saveProgress(); onClose(); }}>Browse Library, Playlists &amp; Favorites</Button>
             <Button block variant={crossfade ? "primary" : "secondary"} onClick={() => setCrossfade(c => !c)}>
-              {crossfade ? "Crossfade: 3s (On)" : "Crossfade: Off"}
+              {crossfade ? "Fade out: 3s (On)" : "Fade out: Off"}
             </Button>
             <label className="block text-xs font-semibold text-ink-2">
               Sleep timer

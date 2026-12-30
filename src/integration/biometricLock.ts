@@ -125,3 +125,7 @@ export function requestBiometricUnlock(reason: string): Promise<void> {
   }
   return Promise.reject(new Error("Fingerprint / device lock is only available on Android or when a platform authenticator is configured."));
 }
+
+export function recentUnlock(account:string|undefined,mod:BiometricModuleKey){
+ return (unlockedUntil.get(`${account||"default"}:${mod}`)??0)>Date.now()+UNLOCK_TTL_MS-10000;
+}

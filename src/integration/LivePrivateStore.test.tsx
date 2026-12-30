@@ -107,7 +107,7 @@ it('changes a store passphrase without uploading plaintext, locks and reopens re
  }));
  render(<MemoryRouter><LivePrivateStore kind="secrets"/></MemoryRouter>);
  fireEvent.change(await screen.findByLabelText('Private-store passphrase'),{target:{value:phrase}});fireEvent.click(screen.getByRole('button',{name:'Unlock store'}));
- await screen.findByText(entry.name);fireEvent.click(screen.getByRole('button',{name:'Change store passphrase'}));
+ await screen.findByText(entry.name);fireEvent.click(await screen.findByRole('button',{name:'Store options'}));fireEvent.click(screen.getByRole('button',{name:'Change store passphrase'}));
  fireEvent.change(screen.getByLabelText('Current store passphrase'),{target:{value:phrase}});fireEvent.change(screen.getByLabelText('New store passphrase'),{target:{value:next}});fireEvent.change(screen.getByLabelText('Confirm new store passphrase'),{target:{value:next}});
  fireEvent.click(screen.getByRole('button',{name:'Change passphrase and lock'}));
  await screen.findByText('Private-store passphrase changed. Unlock with the new passphrase and download a fresh encrypted backup.');
@@ -124,7 +124,7 @@ it('clears passphrase change fields and sends no writes when current passphrase 
  const fetch=vi.fn(async()=>({ok:true,json:async()=>({config:created.config,objects:[],quota:67108864,maxObjects:128})}));vi.stubGlobal('fetch',fetch);
  render(<MemoryRouter><LivePrivateStore kind="secrets"/></MemoryRouter>);
  fireEvent.change(await screen.findByLabelText('Private-store passphrase'),{target:{value:phrase}});fireEvent.click(screen.getByRole('button',{name:'Unlock store'}));
- fireEvent.click(await screen.findByRole('button',{name:'Change store passphrase'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Store options'}));fireEvent.click(await screen.findByRole('button',{name:'Change store passphrase'}));
  fireEvent.change(screen.getByLabelText('Current store passphrase'),{target:{value:'an incorrect current passphrase'}});fireEvent.change(screen.getByLabelText('New store passphrase'),{target:{value:'a replacement store passphrase'}});fireEvent.change(screen.getByLabelText('Confirm new store passphrase'),{target:{value:'a replacement store passphrase'}});
  fireEvent.click(screen.getByRole('button',{name:'Change passphrase and lock'}));
  await screen.findAllByText(/Could not change passphrase/);
@@ -141,7 +141,7 @@ it('does not submit a late passphrase derivation after hidden-page locking',asyn
  const fetch=vi.fn(async()=>({ok:true,json:async()=>({config:created.config,objects:[],quota:67108864,maxObjects:128})}));vi.stubGlobal('fetch',fetch);
  render(<MemoryRouter><LivePrivateStore kind="secrets"/></MemoryRouter>);
  fireEvent.change(await screen.findByLabelText('Private-store passphrase'),{target:{value:phrase}});fireEvent.click(screen.getByRole('button',{name:'Unlock store'}));
- fireEvent.click(await screen.findByRole('button',{name:'Change store passphrase'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Store options'}));fireEvent.click(await screen.findByRole('button',{name:'Change store passphrase'}));
  fireEvent.change(screen.getByLabelText('Current store passphrase'),{target:{value:phrase}});fireEvent.change(screen.getByLabelText('New store passphrase'),{target:{value:'a replacement store passphrase'}});fireEvent.change(screen.getByLabelText('Confirm new store passphrase'),{target:{value:'a replacement store passphrase'}});
  fireEvent.click(screen.getByRole('button',{name:'Change passphrase and lock'}));
  expect(change).toHaveBeenCalledTimes(1);

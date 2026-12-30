@@ -36,6 +36,34 @@ function PhotoThumbnail({ item }: { item: LocalMediaItem }) {
   return <img src={url || undefined} onError={() => { if (serverThumb) setThumbFailed(true); }} alt="" loading="lazy" className="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-105" />;
 }
 
+function Frame({item}:{item:LocalMediaItem}){
+ const ref=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>{
+  const canvas=ref.current;if(!canvas||!window.IntersectionObserver)return;
+  let cleanup=()=>{};
+  const observer=new IntersectionObserver(entries=>{
+   if(!entries[0].isIntersecting){cleanup();return;}
+   const direct=safeMediaUrl(item);
+   if(!direct&&!item.file.size)return;
+   const url=direct||URL.createObjectURL(item.file);
+   const video=document.createElement('video');
+   video.muted=true;video.playsInline=true;video.preload='auto';
+   const timer=setTimeout(()=>cleanup(),12000);
+   cleanup=()=>{clearTimeout(timer);video.onloadedmetadata=video.onseeked=video.onerror=null;video.removeAttribute('src');video.load();if(!direct)URL.revokeObjectURL(url);};
+   video.onloadedmetadata=()=>{video.currentTime=Number.isFinite(video.duration)?Math.min(2,video.duration*.18):.1;};
+   video.onseeked=()=>{
+    if(video.videoWidth){
+     canvas.width=320;canvas.height=Math.min(640,Math.round(320*video.videoHeight/video.videoWidth));
+     canvas.getContext('2d')?.drawImage(video,0,0,canvas.width,canvas.height);observer.disconnect();
+    }
+    cleanup();
+   };
+   video.onerror=()=>cleanup();video.src=url;
+  });
+  observer.observe(canvas);return()=>{observer.disconnect();cleanup();};
+ },[item]);
+ return <canvas ref={ref} className="absolute inset-0 size-full object-cover" aria-hidden/>;
+}
 function VideoPoster({ item }: { item: LocalMediaItem }) {
   const [failed, setFailed] = useState(false);
   const serverThumb = !failed && item.source === "server" && /^server:[0-9a-f]{64}$/.test(item.id)
@@ -43,6 +71,7 @@ function VideoPoster({ item }: { item: LocalMediaItem }) {
     : null;
   return (
     <div className="relative flex h-full w-full items-center justify-center">
+      {!serverThumb&&<Frame item={item}/> }
       {serverThumb && (
         <img
           src={serverThumb}

@@ -1,3 +1,4 @@
+import {PersonalSettings} from './Personal';
 import {MessagingAvailability} from './LiveMatrixSettings';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {AccountActivityPanel} from './AccountActivityPanel';
@@ -29,6 +30,7 @@ function OwnedAccountSettings({accountId,section='all'}:{accountId:string;sectio
  async function action(operation:()=>Promise<void>){const control=lifetime.current;if(actionBusy.current||control.signal.aborted)return;actionBusy.current=true;setBusy(true);setMessage('');try{await operation();}catch(error){if(!control.signal.aborted)setMessage(error instanceof Error?error.message:'Request failed');}finally{actionBusy.current=false;if(!control.signal.aborted)setBusy(false);}}
  function password(event:FormEvent<HTMLFormElement>){event.preventDefault();void action(async()=>{const current=currentPassword,next=newPassword;setCurrentPassword('');setNewPassword('');await api('/api/auth/password',{currentPassword:current,newPassword:next});await adapter.auth.signOut();});}
  return <section className="space-y-5" aria-label={section==='profile'?'Profile':'Account settings'}>
+  {showSettings&&<PersonalSettings/>}
   {showSettings && <div className="rounded-2xl p-5 surface-card"><label className="block text-sm font-semibold">Theme<select className="premium-select mt-2 w-full" value={prefs.theme} disabled={busy} onChange={event=>{const theme=event.target.value as typeof prefs.theme;void action(async()=>{await api('/api/preferences',{theme});setPrefs({theme});setMessage('Theme saved.');});}}><option value="obsidian">Obsidian</option><option value="graphite">Graphite</option><option value="daylight">Daylight</option><option value="system">System</option></select></label></div>}
 
 

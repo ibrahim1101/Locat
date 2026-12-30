@@ -99,3 +99,11 @@
 html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
   animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;
 }
+
+.chat-drift {
+  background-image: radial-gradient(ellipse at 15% 20%,rgb(var(--ember)/.24),transparent 57%),radial-gradient(ellipse at 90% 80%,rgb(88 122 241/.22),transparent 65%);
+  background-size: 175% 175%;
+  animation: locat-drift 18s ease-in-out alternate infinite;
+}
+@keyframes locat-drift { from {background-position:0% 0%} to {background-position:100% 90%} }
+@media (prefers-reduced-motion:reduce){.chat-drift{animation:none}}

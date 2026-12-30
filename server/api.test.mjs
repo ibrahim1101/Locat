@@ -128,7 +128,7 @@ test("development API: auth, isolation, discovery and messaging security gate", 
     assert.equal(codeLookup.users[0].id, bob.id);
     assert.equal((await request("/api/diagnostics")).status, 401);
     const diagnostics = await (await request("/api/diagnostics", "GET", undefined, aliceCookie)).json();
-    assert.equal(diagnostics.database.schemaVersion, 26); assert.equal(diagnostics.database.accessible, true);
+    assert.equal(diagnostics.database.schemaVersion, 27); assert.equal(diagnostics.database.accessible, true);
     assert.equal(diagnostics.privateMessaging, "not-enabled"); assert.ok(!JSON.stringify(diagnostics).includes(dir));
     const privateConfig={v:1,storeId:'11111111-1111-4111-8111-111111111111',salt:Buffer.alloc(16).toString('base64'),iterations:600000,wrappedKey:{v:1,iv:Buffer.alloc(12).toString('base64'),data:Buffer.alloc(48).toString('base64')}};
     const privateEnvelope=privateConfig.wrappedKey;const privateId='22222222-2222-4222-8222-222222222222';
@@ -246,6 +246,15 @@ test("development API: auth, isolation, discovery and messaging security gate", 
     assert.equal((await request('/api/contacts/request','POST',{userId:bob.id},aliceCookie)).status,200);
     assert.equal((await request("/api/contacts/respond", "POST", { userId: bob.id, accept: true }, aliceCookie)).status, 404);
     assert.equal((await request("/api/contacts/respond", "POST", { userId: alice.id, accept: true }, bobCookie)).status, 200);
+    const coverData={op:'cover',peer:bob.id,views:1,payload:'A'.repeat(40)};
+    const senderHeaders={'X-Locat-Account':alice.id},recipientHeaders={'X-Locat-Account':bob.id};
+    assert.equal((await request('/api/covered','POST',{...coverData,views:0},aliceCookie,senderHeaders)).status,400);
+    const sealed=await request('/api/covered','POST',coverData,aliceCookie,senderHeaders);
+    assert.equal(sealed.status,201);
+    const revealData={op:'reveal',id:(await sealed.json()).id,peer:alice.id};
+    assert.equal((await request('/api/covered','POST',revealData,bobCookie,senderHeaders)).status,403);
+    const attempts=await Promise.all([1,2].map(()=>request('/api/covered','POST',revealData,bobCookie,recipientHeaders)));
+    assert.deepEqual(attempts.map(r=>r.status).sort(),[200,410]);
     const friends = (await (await request("/api/contacts", "GET", undefined, aliceCookie)).json()).contacts;
     assert.equal(friends.length, 1); assert.equal(friends[0].status, "accepted");
     assert.equal((await request('/api/profile','POST',{displayName:'Bob',bio:'Synthetic contact-only bio'},bobCookie)).status,200);

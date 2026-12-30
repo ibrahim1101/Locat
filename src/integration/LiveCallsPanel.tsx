@@ -1,3 +1,4 @@
+import {IncomingStyle} from './Personal';
 import { useBackLayer } from "../app/back";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneCall, PhoneOff, Video, VideoOff } from "lucide-react";
@@ -369,10 +370,10 @@ export function LiveCallsPanel({
 
       {error && <div role="alert" className="flex items-center justify-between gap-2 text-sm text-danger">{error}<Button size="sm" variant="ghost" onClick={()=>setError("")}>Dismiss</Button></div>}
 
-      {!activeCall && incoming.map((call) => (
+      {!activeCall && incoming.map((call,index) => (
         <div key={call.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ember/10 p-4 hairline">
           <div>
-            <p className="text-sm font-bold">Incoming {call.kind} call from {contactName(call.callerId)}</p>
+            {index===0&&<IncomingStyle/>}<p className="text-sm font-bold">Incoming {call.kind} call from {contactName(call.callerId)}</p>
             <p className="text-xs text-ink-3">DTLS-SRTP media between accepted contacts</p>
           </div>
           <div className="flex gap-2">

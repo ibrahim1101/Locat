@@ -8,8 +8,9 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {DATABASE_SCHEMA_VERSION} from './database.mjs';
 const MAX_BYTES=2*1024*1024*1024;
-const groups=[['users','sessions','envelopes'],['preferences','audit'],['contacts','blocks'],[],[],['privateStores','privateObjects'],['linkDevices','linkPairs'],['linkPayloads','linkPayloadChunks'],['remoteSessions','remoteSignals'],[],['serverMetadata'],['matrixAccounts','matrixBindings'],['matrixRevocations'],['matrixManagedDevices'],['matrixConversations'],['mediaShareOverrides'],['inviteCodes'],[],['calendarEvents','workspaceItems','webhooks','shareLinks'],['deviceCatalog','playbackResume'],['privateTransfers'],['transferUploads','transferUploadChunks'],['userMfa'],['passkeys'],['callLogs'],['matrixGroups']];
+const groups=[['users','sessions','envelopes'],['preferences','audit'],['contacts','blocks'],[],[],['privateStores','privateObjects'],['linkDevices','linkPairs'],['linkPayloads','linkPayloadChunks'],['remoteSessions','remoteSignals'],[],['serverMetadata'],['matrixAccounts','matrixBindings'],['matrixRevocations'],['matrixManagedDevices'],['matrixConversations'],['mediaShareOverrides'],['inviteCodes'],[],['calendarEvents','workspaceItems','webhooks','shareLinks'],['deviceCatalog','playbackResume'],['privateTransfers'],['transferUploads','transferUploadChunks'],['userMfa'],['passkeys'],['callLogs'],['matrixGroups'],['coveredMessages']];
 const columns={
+ coveredMessages:['id','sender','recipient','payload','remaining','expires'],
  transferUploads:['id','sender','recipient','name','size','offset','updated'],
  transferUploadChunks:['upload','offset','bytes'],
  privateTransfers:['id','sender','recipient','name','size','created','received','bytes'],

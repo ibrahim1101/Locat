@@ -1,3 +1,5 @@
+import {useShortcuts} from './useShortcuts';
+import {Sheet} from '../ui';
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -85,7 +87,9 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
   const [sphereRot, setSphereRot] = useState({ yaw: 0.2, pitch: -0.15 });
   const dragRef = useRef<{ active: boolean; x: number; y: number; moved: boolean }>({ active: false, x: 0, y: 0, moved: false });
 
-  const visibleModules = MODULES.filter((module) => !["gallery", "profile"].includes(module.id));
+  const {prefs,change,hold}=useShortcuts(user?.id);
+  const [selected,select]=useState<ModuleDef|null>(null);
+  const visibleModules = MODULES.filter((module) => !["gallery", "profile"].includes(module.id) && (kind!=="home"||prefs[module.id]!=="hidden"));
   const online = connection.mode === "server" && connection.server === "connected";
   const videoCount = items.filter((item) => item.kind === "video").length;
   const audioCount = items.filter((item) => item.kind === "audio").length;
@@ -201,12 +205,12 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
   const sinY = Math.sin(sphereRot.yaw);
   const cosP = Math.cos(sphereRot.pitch);
   const sinP = Math.sin(sphereRot.pitch);
-  const sphereRadius = 132;
+  const sphereRadius = Math.max(85,Math.min(147,(window.innerWidth-112)/2));
 
   const sphereNodes = visibleModules.map((module, index) => {
     const y0 = 1 - (index / Math.max(1, sphereCount - 1)) * 2;
     const r0 = Math.sqrt(Math.max(0, 1 - y0 * y0));
-    const theta = goldenAngle * index;
+    const theta = goldenAngle * index + 0.23*Math.sin(index*17.1);
     const x0 = Math.cos(theta) * r0;
     const z0 = Math.sin(theta) * r0;
     // Rotate around Y (yaw), then X (pitch)
@@ -215,10 +219,13 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
     const y2 = y0 * cosP - z1 * sinP;
     const z2 = y0 * sinP + z1 * cosP;
     const depth = (z2 + 1) / 2; // 0 (back) .. 1 (front)
-    const scale = 0.58 + depth * 0.52;
-    const opacity = z2 < -0.15 ? 0.08 + depth * 0.25 : 0.45 + depth * 0.55;
-    return { module, x: x1 * sphereRadius, y: y2 * sphereRadius, z: z2, scale, opacity, zIndex: Math.round(depth * 100), interactive: z2 >= -0.2 };
-  });
+    const scale = 0.72 + depth * 0.32;
+    const opacity = 1;
+    return { module, x: x1 * sphereRadius, y: y2 * 154, z: z2, scale, opacity, zIndex: Math.round(depth * 100), interactive: true };
+  }).filter(node=>node.z>0).sort((a,b)=>b.z-a.z).reduce<Array<{module:ModuleDef;x:number;y:number;z:number;scale:number;opacity:number;zIndex:number;interactive:boolean}>>((kept,node)=>{
+    if(!kept.some(n=>Math.abs(n.x-node.x)<82&&Math.abs(n.y-node.y)<74))kept.push(node);
+    return kept;
+  },[]);
 
   return (
     <Screen
@@ -269,6 +276,7 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
               <Link
                 key={module.id}
                 to={module.route}
+                {...hold(()=>select(module))} draggable={false}
                 onClick={(e) => { if (dragRef.current.moved || !interactive) e.preventDefault(); }}
                 style={{
                   transform: `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(2)})`,
@@ -289,14 +297,19 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
                 >
                   <Icon className="size-5" aria-hidden />
                 </span>
-                <span className="whitespace-nowrap rounded-full bg-[#141418]/95 px-2 py-0.5 text-[10px] font-bold tracking-tight text-ink ring-1 ring-white/10">
+                <span className="max-w-[78px] truncate whitespace-nowrap rounded-full bg-s2 px-2 py-0.5 text-[10px] font-bold tracking-tight text-ink ring-1 ring-white/10">
                   {module.name}
                 </span>
               </Link>
             );
           })}
         </div>
-        <p className="text-center text-[11px] text-ink-3">Drag to rotate sphere · Tap any icon to open</p>
+        <p className="text-center text-[11px] text-ink-3">Drag to rotate · Hold for options</p>
+        <Sheet open={!!selected} title={selected?.name??"Module"} onClose={()=>select(null)} size="sm">{selected&&<div className="space-y-3">
+          <Button block onClick={()=>{change(selected.id,prefs[selected.id]==="star"?"":"star");select(null);}}>{prefs[selected.id]==="star"?"Unfavourite":"Favourite"}</Button>
+          <Button block onClick={()=>{change(selected.id,"hidden");select(null);}}>Disable on Home</Button>
+          <p className="text-xs text-ink-2">Hold Home to restore hidden shortcuts. Access through More stays enabled.</p>
+        </div>}</Sheet>
       </div>
     </Screen>
   );
