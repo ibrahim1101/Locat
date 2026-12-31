@@ -139,6 +139,11 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
     );
   `);
 
+  if(!sql.prepare('PRAGMA table_info(mx_media)').all().some(c=>c.name==='expires'))sql.exec('ALTER TABLE mx_media ADD COLUMN expires INTEGER');
+  sql.exec('CREATE INDEX IF NOT EXISTS mx_expiry ON mx_media(expires)');
+  const pruneMedia=()=>sql.prepare('DELETE FROM mx_media WHERE expires<=?').run(Date.now());
+  pruneMedia();
+  const cleanup=setInterval(pruneMedia,30000);cleanup.unref();
   const waiters = new Set();
   function notifyWaiters() {
     for (const wake of [...waiters]) {
@@ -378,26 +383,28 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
         }
         const mediaId = randomBytes(16).toString("hex");
         const contentType = String(req.headers["content-type"] ?? "application/octet-stream").slice(0, 128);
-        sql.prepare("INSERT INTO mx_media (mediaId, contentType, bytes, createdAt) VALUES (?, ?, ?, ?)").run(
+        const ttl=Number(req.headers['x-locat-ttl']);
+        const expires=[60,3600,86400].includes(ttl)?Date.now()+ttl*1000:null;
+        sql.prepare("INSERT INTO mx_media (mediaId, contentType, bytes, createdAt, expires) VALUES (?, ?, ?, ?, ?)").run(
           mediaId,
           contentType,
           Buffer.concat(chunks),
-          Date.now(),
+          Date.now(),expires,
         );
-        return sendJson(res, 200, { content_uri: `mxc://${serverName}/${mediaId}` });
+        return sendJson(res, 200, { expires, content_uri: `mxc://${serverName}/${mediaId}` });
       }
 
       match = /^\/_matrix\/media\/v3\/download\/([^/]+)\/([^/]+)$/.exec(path);
       if (match && method === "GET") {
         const mediaId = decodeURIComponent(match[2]);
-        const row = sql.prepare("SELECT contentType, bytes FROM mx_media WHERE mediaId = ?").get(mediaId);
+        const row = sql.prepare("SELECT contentType, bytes FROM mx_media WHERE mediaId = ? AND (expires IS NULL OR expires>?)").get(mediaId,Date.now());
         if (!row) return errJson(res, 404, "M_NOT_FOUND", "Media not found");
         const buf = Buffer.from(row.bytes);
         res.writeHead(200, {
           "Content-Type": row.contentType || "application/octet-stream",
           "Content-Length": buf.length,
           "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, max-age=3600",
+          "Cache-Control": "no-store",
         });
         res.end(buf);
         return;
@@ -731,6 +738,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
     serverName,
     serviceToken,
     close() {
+      clearInterval(cleanup);
       notifyWaiters();
       httpServer.close();
       httpServer.closeIdleConnections?.();

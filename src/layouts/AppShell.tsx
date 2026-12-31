@@ -44,7 +44,7 @@ function ServerNoticeStrip() {
   const [dismissed, setDismissed] = useState("");
   const inChats = useLocation().pathname.split("/")[1] === "messages";
   const [hiddenCall,hideCall]=useState("");
-  const [incomingCall, setIncomingCall] = useState<{ id: string; callerName?: string; kind?: string } | null>(null);
+  const [incomingCall, setIncomingCall] = useState<{ id: string; callerId?:string; callerName?: string; kind?: string } | null>(null);
   useEffect(() => {
     if (inChats || adapter.mode !== "live" || connection.mode === "local-only" || !user?.id) return;
     let active = true;
@@ -53,7 +53,7 @@ function ServerNoticeStrip() {
         .then((d: { incoming?: { id: string; status: string; callerName?: string; kind?: string; callerId?: string }[] }) => {
           if (!active) return;
           const ring = (d?.incoming ?? []).find(c => c.status === "ringing" && c.callerId !== user.id);
-          setIncomingCall(ring ? { id: ring.id, callerName: ring.callerName, kind: ring.kind } : null);
+          setIncomingCall(ring ? { id: ring.id, callerId:ring.callerId, callerName: ring.callerName, kind: ring.kind } : null);
         })
         .catch(() => {});
     };
@@ -73,7 +73,7 @@ function ServerNoticeStrip() {
     <>
       <PersonalEffects/>{!inChats && incomingCall && incomingCall.id !== hiddenCall && user && (
         <div role="status" className="flex shrink-0 items-center gap-2 bg-ember/15 px-4 py-2 text-xs font-semibold text-ember hairline">
-          <IncomingStyle/><PhoneIncoming className="size-4 shrink-0 animate-pulse" aria-hidden />
+          <IncomingStyle peer={incomingCall.callerId}/><PhoneIncoming className="size-4 shrink-0 animate-pulse" aria-hidden />
           <span className="min-w-0 flex-1 truncate">Incoming {incomingCall.kind === "video" ? "video" : "voice"} call from {incomingCall.callerName || "Contact"}</span>
           <Button size="sm" variant="primary" onClick={() => { setIncomingCall(null); nav("/messages"); }}>Open call</Button>
           <Button size="sm" variant="ghost" onClick={() => { const id = incomingCall.id; setIncomingCall(null); void accountRequest("/api/calls/respond", user.id, { id, accept: false }).catch(() => {}); }}>Decline</Button>

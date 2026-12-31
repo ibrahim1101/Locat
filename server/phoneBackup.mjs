@@ -20,7 +20,7 @@ function sanitize(file,matrix){
   else db.exec("DELETE FROM sessions;UPDATE matrixBindings SET expiresAt=0;DELETE FROM serverMetadata WHERE key='hostSetup'");
  }finally{db.close();}
 }
-// Operates only with the phone host stopped. Never restore over an existing server.
+// SQLite online backup copies each database independently. Restore requires an empty stopped host.
 export async function phoneBackup(mode,data,file,password){
  const stage=mkdtempSync(join(dirname(data),'.snapshot-'));
  try{

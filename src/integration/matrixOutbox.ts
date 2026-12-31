@@ -40,10 +40,11 @@ export function createMatrixOutbox(scope:string,deviceId:string,senderKey:string
     count.onsuccess=()=>{if(count.result>=32)store.transaction.abort();else store.add({...draft,iv,key,bytes},'q:'+draft.transaction);};
    });
   },
-  async queueIds(roomId:string,peerId:string){return (await queued(roomId,peerId)).map(d=>d.transaction);},
+  async scheduled(roomId:string,peerId:string){return (await queued(roomId,peerId)).filter(d=>d.createdAt>Date.now()).map(d=>({id:d.transaction,due:d.createdAt}));},
+  async queueIds(roomId:string,peerId:string){return (await queued(roomId,peerId)).filter(d=>d.createdAt<=Date.now()).map(d=>d.transaction);},
   async unseal(roomId:string,peerId:string,transaction:string){
    const first=(await queued(roomId,peerId))[0];
-   if(!first||first.transaction!==transaction)throw Error('Offline queue changed.');
+   if(!first||first.createdAt>Date.now()||first.transaction!==transaction)throw Error('Offline queue changed.');
    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:first.iv,additionalData:aad(first)},first.key,first.bytes);
    return {text:new TextDecoder().decode(bytes),devices:first.devices};
   },

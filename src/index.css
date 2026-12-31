@@ -107,3 +107,8 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 }
 @keyframes locat-drift { from {background-position:0% 0%} to {background-position:100% 90%} }
 @media (prefers-reduced-motion:reduce){.chat-drift{animation:none}}
+
+html.locat-pip body {background:black}
+html.locat-pip body * {visibility:hidden!important}
+html.locat-pip body *:has(video[data-remote-call="video"]){transform:none!important;filter:none!important;backdrop-filter:none!important;overflow:visible!important;contain:none!important}
+html.locat-pip video[data-remote-call="video"] {visibility:visible!important;position:fixed;inset:0;width:100vw;height:100dvh;border-radius:0;object-fit:contain;background:black;z-index:9999}

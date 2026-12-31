@@ -1,3 +1,4 @@
+import {Spectrum} from './Spectrum';
 import {trackArt} from './trackArt';
 import { ChevronLeft, MoreVertical, Music2, Play, Pause, Repeat, SlidersHorizontal, SkipBack, SkipForward, Volume2, VolumeX, FileText } from "lucide-react";
 import { activeLyricIndex, parseLrc, type LyricLine } from "../lib/lrcLyrics";
@@ -195,12 +196,14 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
     saveProgress(); progress.current = null; setError(''); setId(items[index > 0 ? index - 1 : items.length - 1].id);
   }
 
+  const active = activeLyricIndex(lyrics, playback.position);
+  function seekLyric(seconds:number){if(audio.current)audio.current.currentTime=seconds;}
   if (!item) return null;
 
   return (
     <section style={{backgroundImage:`radial-gradient(ellipse at 20% 0%,hsl(${hue} 75% 53%/.32),transparent 68%),radial-gradient(ellipse at 90% 35%,hsl(${hue+70} 85% 48%/.19),transparent 65%)`}} className="relative flex min-h-full flex-col justify-between overflow-y-auto bg-canvas p-5 sm:p-8 animate-rise" aria-label="Music player">
       <div className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-ember/14 blur-[90px]" aria-hidden />
-      <audio
+      <audio crossOrigin="anonymous"
         ref={audio}
         src={url || undefined}
         className="hidden"
@@ -262,6 +265,7 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
           <p className="truncate text-xs font-medium text-ink-3">{item.album} · {item.source === "server" ? "Server" : "Device"}</p>
         </div>
 
+        <Spectrum audio={audio}/>
         {/* Scrubber */}
         <div className="space-y-1.5">
           <Slider
@@ -378,18 +382,15 @@ export function LiveAudioPlayer({ items, initialId, onClose }: { items: LocalMed
             </div>
             {lyrics.length === 0 ? (
               <p className="py-3 text-center text-xs text-ink-3">No .lrc file found next to this track. Tap Load .lrc to attach one.</p>
-            ) : (() => {
-              const active = activeLyricIndex(lyrics, playback.position);
-              return (
-                <div className="max-h-40 space-y-1.5 overflow-y-auto text-center">
+            ) : (
+                <div className="relative max-h-40 space-y-1.5 overflow-y-auto text-center">
                   {lyrics.map((line, i) => (
-                    <p key={`${line.timeSec}-${i}`} className={cn("text-sm transition-colors", i === active ? "font-bold text-ember" : "text-ink-3")}>
+                    <button type="button" onClick={()=>seekLyric(line.timeSec)} ref={node=>{if(node&&i===active&&node.parentElement)node.parentElement.scrollTop=node.offsetTop-52;}} key={`${line.timeSec}-${i}`} className={cn("block w-full text-sm transition-colors", i === active ? "font-bold text-ember" : "text-ink-3")}>
                       {line.text}
-                    </p>
+                    </button>
                   ))}
                 </div>
-              );
-            })()}
+            )}
           </div>
         )}
 

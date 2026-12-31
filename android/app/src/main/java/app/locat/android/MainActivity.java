@@ -364,6 +364,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         android.content.IntentFilter filter = new android.content.IntentFilter("app.locat.android.MEDIA_ACTION");
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(mediaActionReceiver, filter);
@@ -402,7 +403,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootLayout);
 
         WebSettings s = webView.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.6");
+        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.7");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -506,6 +507,14 @@ public class MainActivity extends AppCompatActivity {
                 String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
                 if ("locat-action".equals(scheme)) {
                     String host = uri.getHost();
+                    if("pip".equals(host)){
+                        if(request.isForMainFrame()&&request.hasGesture()&&!emergency&&isTrustedWebViewOrigin()){
+                            try{
+                                if(!enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16,9)).build()))throw new IllegalStateException();
+                            }catch(Exception failure){android.widget.Toast.makeText(MainActivity.this,"Allow picture-in-picture in Android settings",android.widget.Toast.LENGTH_SHORT).show();}
+                        }
+                        return true;
+                    }
                     if("modes".equals(host)){screen("home",null);return true;}
                     if ("scan-remote-qr".equals(host)) {
                         scanningRemoteQr = true;
@@ -565,6 +574,7 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+        if(emergency)return;
                 if(clearNavigation&&url!=null&&url.equals(view.getUrl())&&!url.equals("about:blank")){webView.clearHistory();clearNavigation=false;}
                 if (pickingServer || url == null || !url.equals(view.getUrl())) return;
                 cancelLoadTimeout();
@@ -724,6 +734,7 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if(emergency){moveTaskToBack(true);return;}
                 if(showingInternalPage){
                     if(mode.equals("home")&&pickingServer)finish();
                     else screen(mode.equals("db")?"server":"home",null);
@@ -753,6 +764,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        if(prefs.getBoolean("panic",false)){privacy();return;}
         if(getIntent().getBooleanExtra("manage_host",false)){screen("server",null);return;}
         String deepUrl = extractConnectUrl(getIntent());
         if (deepUrl != null && isAllowedUrl(deepUrl)) {
@@ -790,6 +802,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if(emergency)return;
         setIntent(intent);
         if(intent.getBooleanExtra("manage_host",false)){screen("server",null);return;}
         if(intent.getBooleanExtra("host_inbox",false)){openHostInbox();return;}
@@ -916,6 +929,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showConnectingPage(String url) {
+        if(emergency)return;
         showingInternalPage = true;
         webView.setVisibility(View.GONE);
         internalScroll.setVisibility(View.VISIBLE);
@@ -962,6 +976,10 @@ public class MainActivity extends AppCompatActivity {
         internalCard.addView(cancelBtn);
     }
 
+    @Override public void onPictureInPictureModeChanged(boolean active,android.content.res.Configuration config){
+        super.onPictureInPictureModeChanged(active,config);
+        if(webView!=null&&!emergency)webView.evaluateJavascript("document.documentElement.classList.toggle('locat-pip',"+active+")",null);
+    }
     @Override protected void onResume(){
         super.onResume();
         PhoneHostService.visible=true;
@@ -1058,6 +1076,7 @@ public class MainActivity extends AppCompatActivity {
         }catch(Exception e){showPickerPage(visibleServers,false,"QR unavailable. Connect to "+address);}
     }
     private void loadServer(String url) {
+        if(emergency)return;
         if (!isAllowedUrl(url)) {
             showPickerPage(new ArrayList<>(), false, "Public servers must use HTTPS.");
             return;
@@ -1233,6 +1252,7 @@ public class MainActivity extends AppCompatActivity {
         },"offline-assets").start();
     }
     private void screen(String next,String notice){
+        if(emergency)return;
         ++scanGeneration;
         mode=next;
         pickingServer=false;
@@ -1284,6 +1304,121 @@ public class MainActivity extends AppCompatActivity {
         };
         internalCard.addView(art,new LinearLayout.LayoutParams(-1,dp(88)));
     }
+    private final ActivityResultLauncher<Intent> setupPlan=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),r->{
+            if(r.getResultCode()!=RESULT_OK)return;
+            LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(20),dp(8),dp(20),dp(8));
+            EditText first=new EditText(this),second=new EditText(this);
+            for(EditText field:new EditText[]{first,second}){
+                field.setInputType(129);field.setHint(field==first?"Backup password · 12+ characters":"Repeat password");panel.addView(field);
+            }
+            android.widget.Spinner every=new android.widget.Spinner(this),keep=new android.widget.Spinner(this);
+            every.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Every day","Every 6 hours","Every week"}));
+            keep.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Keep last 7","Keep last 3","Keep last 14","Keep last 30"}));
+            panel.addView(every);panel.addView(keep);
+            new AlertDialog.Builder(this).setTitle("Automatic backups").setView(panel)
+                .setMessage("Runs while hosting. Keep the password for restore. This phone stores a Keystore-protected copy. Older automatic copies beyond your limit are removed after a successful save.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Enable",(d,i)->{
+                    try{
+                        String pass=first.getText().toString();
+                        if(!pass.equals(second.getText().toString()))throw new IllegalArgumentException();
+                        AutoBackup.configure(this,pass,new int[]{24,6,168}[every.getSelectedItemPosition()],new int[]{7,3,14,30}[keep.getSelectedItemPosition()]);
+                        screen("db","Schedule saved.");
+                    }catch(Exception e){screen("db","Check both passwords (12–256 characters), device security and backup status.");}
+                    finally{first.setText("");second.setText("");}
+                }).show();
+        });
+    private java.io.File selectedCopy;
+    private final ActivityResultLauncher<Intent> saveCopy=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),r->{
+            java.io.File file=selectedCopy;selectedCopy=null;
+            if(file==null||r.getResultCode()!=RESULT_OK||r.getData()==null||r.getData().getData()==null)return;
+            Uri target=r.getData().getData();
+            new Thread(()->{
+                boolean ok=false;
+                try(java.io.InputStream in=new java.io.FileInputStream(file);java.io.OutputStream out=getContentResolver().openOutputStream(target,"wt")){
+                    byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);out.flush();ok=true;
+                }catch(Exception ignored){ok=false;}
+                final boolean success=ok;
+                mainHandler.post(()->{if(!isDestroyed()&&mode.equals("db"))screen("db",success?"Encrypted copy exported.":"Could not export this copy.");});
+            }).start();
+        });
+    private void schedulePanel(){
+        android.content.SharedPreferences plan=AutoBackup.prefs(this);
+        boolean enabled=plan.contains("secret");
+        line("Automatic backups",18,primaryText);
+        line(enabled?"Every "+plan.getInt("hours",24)+" h  ·  Keep "+plan.getInt("keep",7)+"  ·  While hosting":"Off  ·  Copies stay in app storage",13,secondaryText);
+        if(AutoBackup.working)line("Saving encrypted snapshot…",13,accentColor);
+        else if(enabled&&plan.getBoolean("failed",false))line("Backup failed. Check available space, password settings and 64 MiB limit. Retrying while hosting.",13,errorText);
+        else if(enabled)line(plan.getLong("next",0)<=System.currentTimeMillis()?"Due on next server check":"Next due  ·  "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(plan.getLong("next",0))),13,secondaryText);
+        Button configure=makeButton(enabled?"Change schedule":"Set up schedule",false);
+        configure.setEnabled(!AutoBackup.working);
+        configure.setOnClickListener(v->{
+            Intent check=getSystemService(android.app.KeyguardManager.class).createConfirmDeviceCredentialIntent("Unlock backup settings",null);
+            if(check!=null)setupPlan.launch(check);else screen("db","Set a device lock first.");
+        });internalCard.addView(configure);
+        if(enabled){
+            Button off=makeButton("Disable automatic backups",false);
+            off.setOnClickListener(v->{AutoBackup.disable(this);screen("db",null);});internalCard.addView(off);
+        }
+        java.io.File[] files=AutoBackup.files(this);
+        if(files.length>0){
+            line("Export before uninstalling. Removing the app deletes internal copies.",13,secondaryText);
+            Button export=makeButton("Export a snapshot  ·  "+files.length,false);
+            export.setOnClickListener(v->{
+                String[] names=new String[files.length];
+                for(int i=0;i<names.length;i++)names[i]=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(files[i].lastModified()))+"  ·  "+android.text.format.Formatter.formatFileSize(this,files[i].length());
+                new AlertDialog.Builder(this).setTitle("Encrypted copies").setItems(names,(d,i)->{
+                    selectedCopy=files[i];saveCopy.launch(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"Locat-"+selectedCopy.lastModified()+".locatdb"));
+                }).show();
+            });internalCard.addView(export);
+        }
+        Button clean=makeButton("Clean old app versions",false);
+        clean.setOnClickListener(v->{clean.setEnabled(false);new Thread(()->{
+            int n;try{n=AutoBackup.cleanup(this);}catch(Exception e){n=-1;}
+            final int count=n;mainHandler.post(()->{if(!isDestroyed()&&mode.equals("db"))screen("db",count<0?"Cleanup incomplete.":"Old bundles removed · "+count);});
+        }).start();});internalCard.addView(clean);
+    }
+    private void dashboard(){
+        TextView stats=new TextView(this);stats.setTextColor(primaryText);stats.setTextSize(14);
+        stats.setBackground(roundedBox(surfaceColor,cardBorder,14));stats.setPadding(dp(14),dp(14),dp(14),dp(14));internalCard.addView(stats);
+        stats.post(new Runnable(){public void run(){
+            if(isDestroyed()||!stats.isAttachedToWindow())return;
+            String value=PhoneHostService.metrics;
+            stats.setText(value.isEmpty()?"Waiting for server metrics…":value);
+            stats.postDelayed(this,2000);
+        }});
+    }
+    private long lastDown=-1000;
+    private boolean emergency;
+    private final ActivityResultLauncher<Intent> privacyUnlock=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),r->{
+            if(r.getResultCode()==RESULT_OK&&emergency){
+                emergency=false;prefs.edit().remove("panic").commit();screen("home",null);
+            }
+        });
+    private void privacy(){
+        mode="locked";
+        emergency=true;prefs.edit().putBoolean("panic",true).commit();
+        ++scanGeneration;cancelLoadTimeout();pickingServer=true;showingInternalPage=true;
+        webView.setVisibility(View.GONE);webView.stopLoading();webView.loadUrl("about:blank");
+        internalScroll.setVisibility(View.VISIBLE);internalCard.removeAllViews();
+        line("Locat locked",24,primaryText);
+        Button unlock=makeButton("Unlock with device",true);
+        unlock.setOnClickListener(v->{
+            Intent check=getSystemService(android.app.KeyguardManager.class).createConfirmDeviceCredentialIntent("Unlock Locat",null);
+            if(check!=null)privacyUnlock.launch(check);else startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));
+        });internalCard.addView(unlock);
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        if(event.getKeyCode()==android.view.KeyEvent.KEYCODE_VOLUME_DOWN&&event.getAction()==0&&event.getRepeatCount()==0&&prefs!=null){
+            if(event.getEventTime()-lastDown<450){privacy();return true;}
+            lastDown=event.getEventTime();
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     private void database(){
         java.io.File dir=new java.io.File(getFilesDir(),"accounts");
         line("Server storage",22,primaryText);
@@ -1294,8 +1429,9 @@ public class MainActivity extends AppCompatActivity {
         line(android.text.format.Formatter.formatFileSize(this,getFilesDir().getUsableSpace())+" available on phone",13,secondaryText);
         long last=getSharedPreferences("phone-host",MODE_PRIVATE).getLong("lastBackup",0);
         line(last==0?"No backup saved from this installation":"Last export  ·  "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(last)),13,secondaryText);
+        schedulePanel();
         boolean exists=dir.exists();
-        boolean busy=PhoneHostService.starting||PhoneHostService.url!=null||PhoneHostService.snapshot;
+        boolean busy=AutoBackup.working||PhoneHostService.starting||PhoneHostService.url!=null||PhoneHostService.snapshot;
         if(busy)line("Stop the server before database checks or backup.",14,accentColor);
         if(exists&&!busy){
             Button check=makeButton("Check database integrity",false);
@@ -1329,6 +1465,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showPickerPage(List<DiscoveredServer> servers, boolean isScanning, String notice) {
+        if(emergency)return;
         cancelLoadTimeout();
         boolean entering = !pickingServer;
         pickingServer = true;
@@ -1346,7 +1483,7 @@ public class MainActivity extends AppCompatActivity {
             back.setOnClickListener(v->screen(mode.equals("db")?"server":"home",null));
             internalCard.addView(back);
         }
-        addBadge(home?"ON DEVICE    /    1.0.6":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
+        addBadge(home?"ON DEVICE    /    1.0.7":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
         if (notice != null && !notice.isEmpty()) {
             TextView err = new TextView(this);
             err.setText(notice);
@@ -1362,6 +1499,7 @@ public class MainActivity extends AppCompatActivity {
         if(home){
             line("Locat",36,primaryText);
             waves();
+            line("Double-press volume down to lock Locat",12,secondaryText);
             option("Server",PhoneHostService.url!=null?"Running  ·  Manage server":"Host on this phone",v->screen("server",null));
             option("Client","Join another server",v->{mode="client";startDiscoveryAndRender();});
             option("Offline","Browse media on this device",v->offline());
@@ -1406,6 +1544,7 @@ public class MainActivity extends AppCompatActivity {
         instructions.setTextColor(secondaryText);
         instructions.setPadding(0, dp(6), 0, dp(10));
         internalCard.addView(instructions);
+        if(running)dashboard();
         if(embedded){
             TextView details=new TextView(this);
             java.io.File data=new java.io.File(getFilesDir(),"accounts");
@@ -1571,6 +1710,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showConnectionError(String url, String reason) {
+        if(emergency)return;
         if(url!=null&&url.contains("#host=")){showConnectionError(PhoneHostService.ORIGIN,reason);return;}
         showingInternalPage = true;
         webView.setVisibility(View.GONE);

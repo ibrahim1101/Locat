@@ -21,6 +21,7 @@ public final class PhoneHostService extends Service {
     static volatile Process hostProcess;
     private volatile Process child;
     static volatile int recent;
+    static volatile String metrics="";
     private volatile boolean stopping;
     private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable batteryCheck=new Runnable(){
@@ -32,6 +33,7 @@ public final class PhoneHostService extends Service {
                 failure="Server paused at low battery. Connect a charger to restart.";
                 shutdown();return;
             }
+            AutoBackup.tick(getApplicationContext());
             timer.postDelayed(this,60000);
         }
     };
@@ -123,6 +125,18 @@ public final class PhoneHostService extends Service {
             try(BufferedReader reader=new BufferedReader(new InputStreamReader(child.getInputStream(),StandardCharsets.UTF_8))){
                 String line;
                 while((line=reader.readLine())!=null){
+                    if(line.startsWith("LOCAT_STATS ")&&!stopping){
+                        try{
+                            org.json.JSONObject sample=new org.json.JSONObject(line.substring(12));
+                            org.json.JSONObject devices=sample.getJSONObject("devices");
+                            StringBuilder detail=new StringBuilder();
+                            Iterator<String> keys=devices.keys();
+                            while(keys.hasNext()){String os=keys.next();detail.append(os).append(" × ").append(devices.getInt(os)).append("  ");}
+                            metrics="Uptime  "+android.text.format.DateUtils.formatElapsedTime(sample.getLong("seconds"))
+                                +"\nCPU  "+sample.getInt("cpu")+"% of one core   ·   RAM  "+sample.getInt("ram")+" MiB"
+                                +"\nSessions · last 90 s   "+recent+"\n"+detail;
+                        }catch(Exception ignored){}
+                    }
                     if(line.matches("LOCAT_COUNT [0-9]{1,4}"))recent=Integer.parseInt(line.substring(12));
                     if("LOCAT_MESSAGE".equals(line)&&!visible&&!stopping){
                         NotificationManager manager=getSystemService(NotificationManager.class);
@@ -142,7 +156,7 @@ public final class PhoneHostService extends Service {
                         lan=ip==null?null:"https://"+ip+":18443";
                         url=ORIGIN+(line.endsWith("signed-in")?"":"/server#host="+line.substring(12));
                         getSharedPreferences("phone-host",MODE_PRIVATE).edit().putBoolean("stopped",false).apply();
-                        starting=false;stage="running server";
+                        starting=false;stage="running server";AutoBackup.tick(getApplicationContext());
                         getSystemService(NotificationManager.class).notify(ID,notification(ip==null?"This phone only":"Private Wi-Fi · "+ip));
                     }
                 }
@@ -155,7 +169,7 @@ public final class PhoneHostService extends Service {
     private synchronized void shutdown(){
         timer.removeCallbacks(batteryCheck);
         getSharedPreferences("phone-host",MODE_PRIVATE).edit().putBoolean("stopped",true).apply();
-        stopping=true;recent=0;url=null;lan=null;fingerprint=null;starting=false;
+        stopping=true;metrics="";recent=0;url=null;lan=null;fingerprint=null;starting=false;
         if(child!=null&&child.isAlive()){
             Process old=child;
             old.destroy();

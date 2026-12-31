@@ -33,3 +33,18 @@ it('restores a sealed offline draft only in its original chat and moves it to a 
  expect(await next.queueIds(roomId,peerId)).toEqual([]);
  expect((await next.load())?.body).toBe(body);
 });
+it('scheduled drafts stay sealed until due, survive reopening and allow cancellation',async()=>{
+ vi.stubGlobal('IDBKeyRange',(await import('fake-indexeddb')).IDBKeyRange);
+ const clock=vi.spyOn(Date,'now').mockReturnValue(100000);
+ const outbox=createMatrixOutbox('delay','DEVICE','YWJj');
+ await outbox.enqueue({...descriptor(),createdAt:150000},'later');
+ const next=createMatrixOutbox('delay','DEVICE','YWJj');
+ expect(await next.queueIds(roomId,peerId)).toEqual([]);
+ expect(await next.scheduled(roomId,peerId)).toEqual([{id:transaction,due:150000}]);
+ await expect(next.unseal(roomId,peerId,transaction)).rejects.toThrow();
+ clock.mockReturnValue(150000);
+ expect(await next.queueIds(roomId,peerId)).toEqual([transaction]);
+ expect((await next.unseal(roomId,peerId,transaction)).text).toBe('later');
+ await next.discard(transaction);
+ expect(await next.queueIds(roomId,peerId)).toEqual([]);
+});

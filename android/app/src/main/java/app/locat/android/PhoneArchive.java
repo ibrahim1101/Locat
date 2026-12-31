@@ -36,8 +36,14 @@ final class PhoneArchive {
         finally{if(child!=null&&child.isAlive())child.destroyForcibly();}
     }
     static void run(Context ctx,Uri uri,boolean restore,String password)throws Exception{
+        operation(ctx,uri,restore,password,null);
+    }
+    static void exportLive(Context ctx,File destination,String password)throws Exception{
+        operation(ctx,null,false,password,destination);
+    }
+    private static void operation(Context ctx,Uri uri,boolean restore,String password,File destination)throws Exception{
         Process old=PhoneHostService.hostProcess;
-        if(old!=null&&old.isAlive())throw new IOException("Stop the server first");
+        if(destination==null&&old!=null&&old.isAlive())throw new IOException("Stop the server first");
         File core=PhoneHostService.install(ctx);
         File db=new File(ctx.getFilesDir(),"accounts");
         File archive=new File(ctx.getCacheDir(),java.util.UUID.randomUUID()+".locatdb");
@@ -55,7 +61,11 @@ final class PhoneArchive {
                 try(OutputStream out=child.getOutputStream()){out.write(JSONObject.quote(password).getBytes(StandardCharsets.UTF_8));}
                 if(!child.waitFor(90,TimeUnit.SECONDS)||child.exitValue()!=0)throw new IOException("Backup operation failed");
             }finally{if(child.isAlive())child.destroyForcibly();}
-            if(!restore){
+            if(destination!=null){
+                if(archive.length()<56||archive.length()>64L*1024*1024+56)throw new IOException();
+                try(RandomAccessFile f=new RandomAccessFile(archive,"rw")){f.getFD().sync();}
+                java.nio.file.Files.move(archive.toPath(),destination.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            }else if(!restore){
                 try(InputStream input=new FileInputStream(archive);OutputStream out=ctx.getContentResolver().openOutputStream(uri,"wt")){copy(input,out);}
             }
         }finally{archive.delete();}

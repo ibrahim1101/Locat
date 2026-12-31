@@ -11,10 +11,9 @@ test('phone snapshot requires the right password and authenticated bytes and ref
  try{
   mkdirSync(source);
   const db=openDatabase(join(source,'locat.sqlite'));
-  const id=db.serverId;db.close();
+  const id=db.serverId;
   const server=await startLocalMatrixHomeserver({dbFile:join(source,'matrix-local.sqlite'),serverName:'locat.local',serviceToken:'a'.repeat(64)});
-  server.close();
-  await phoneBackup('export',source,file,pw);
+  try{await phoneBackup('export',source,file,pw);}finally{server.close();db.close();}
   await assert.rejects(phoneBackup('restore',target,file,pw+'wrong'));
   assert.equal(existsSync(target),false);
   await phoneBackup('restore',target,file,pw);

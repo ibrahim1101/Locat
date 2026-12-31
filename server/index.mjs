@@ -139,7 +139,7 @@ function sessionUser(req) {
   const digest = createHash("sha256").update(token).digest("hex");
   const user=db.sessionUser(digest,Date.now())??null;
   if(user&&req.headers['x-locat-account']!==undefined&&req.headers['x-locat-account']!==user.id)throw Object.assign(new Error('Signed-in account changed; reopen this tool'),{status:403});
-  if(user&&process.env.LOCAT_EMBEDDED_PHONE==='1'&&phoneSessions.size<1000)phoneSessions.set(digest,Date.now());
+  if(user&&process.env.LOCAT_EMBEDDED_PHONE==='1'&&phoneSessions.size<1000)phoneSessions.set(digest,{time:Date.now(),os:/Android/i.test(req.headers['user-agent'])?'Android':/Windows/i.test(req.headers['user-agent'])?'Windows':/iPhone|iPad/i.test(req.headers['user-agent'])?'iOS':/Linux/i.test(req.headers['user-agent'])?'Linux':'Other'});
   return user;
 }
 function setCookie(token, maxAge, secure) {
@@ -149,7 +149,7 @@ import {deviceMedia} from './deviceMedia.mjs';
 const deviceSources=deviceMedia(sessionUser,json,db);
 const sessionSecurity=createSessionSecurityHandler({db,sessionUser,sessionToken:cookie,body,json,scrypt,serialized});
 const phoneAlerts=process.env.LOCAT_EMBEDDED_PHONE==='1'&&host==='127.0.0.1'?createPhoneAlerts(db,()=>process.stdout.write('LOCAT_MESSAGE\n')):null;
-const matrixGateway = createMatrixGateway({phoneAlerts,provider:matrix,store:db.matrixBindings,conversations:db.matrixConversations,sessionUser,sessionToken:cookie,deviceActor:(req,userId,session)=>{const actor=verifyLinkProof(userId,session,req.headers['x-locat-device-proof']);db.link.owned(userId,actor);return actor;},body,json});
+const matrixGateway = createMatrixGateway({localMedia:!!localMatrix,phoneAlerts,provider:matrix,store:db.matrixBindings,conversations:db.matrixConversations,sessionUser,sessionToken:cookie,deviceActor:(req,userId,session)=>{const actor=verifyLinkProof(userId,session,req.headers['x-locat-device-proof']);db.link.owned(userId,actor);return actor;},body,json});
 const matrixBinding = createMatrixBindingHandler({phoneAlerts,store:db.matrixBindings,provider:matrix,provisioner:matrixProvisioner,conversations:db.matrixConversations,body,json,audit:db.audit});
 const linkHandler = createLinkHandler({store:db.link,sessionUser,sessionToken:cookie,body,json,audit:db.audit,connectivity,matrixBinding});
 const privateHandler = createPrivateHandler({store:db.privateStore,sessionUser,sessionToken:cookie,body,json});
@@ -976,11 +976,17 @@ const server = (tlsOptions ? createHttpsServer(tlsOptions, listener) : createHtt
     else ready();
     process.stdin.on('end',()=>process.kill(process.pid,'SIGTERM'));
     process.stdin.resume();
+    let cpu=process.cpuUsage(),previous=Date.now();
     setInterval(()=>{
       const now=Date.now();
-      for(const [id,time] of phoneSessions)if(now-time>90000||!db.sessionUser(id,now))phoneSessions.delete(id);
+      for(const [id,session] of phoneSessions)if(now-session.time>90000||!db.sessionUser(id,now))phoneSessions.delete(id);
       process.stdout.write('LOCAT_COUNT '+phoneSessions.size+'\n');
-    },15000).unref();
+      const sample=process.cpuUsage(),devices={};
+      for(const {os} of phoneSessions.values())devices[os]=(devices[os]||0)+1;
+      const usage=Math.round((sample.user+sample.system-cpu.user-cpu.system)/Math.max(1,now-previous)/10);
+      cpu=sample;previous=now;
+      process.stdout.write('LOCAT_STATS '+JSON.stringify({devices,seconds:Math.floor(process.uptime()),cpu:usage,ram:Math.round(process.memoryUsage.rss()/1048576)})+'\n');
+    },5000).unref();
   }else console.log("Locat development API listening on " + host + ":" + port);
 });
 

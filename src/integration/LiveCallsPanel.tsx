@@ -39,6 +39,8 @@ export function LiveCallsPanel({
   const [activeCall, setActiveCall] = useState<CallRecord | null>(null);
   const [compactId, setCompactId] = useState("");
   const compact = !!activeCall && compactId === activeCall.id;
+  const [tile,moveTile]=useState<{left:number;top:number}>();
+  const drag=useRef({x:0,y:0,moved:false});
   const minimize = () => { if (activeCall) setCompactId(activeCall.id); };
   useBackLayer(!!activeCall && !compact, minimize);
   const [micMuted, setMicMuted] = useState(false);
@@ -365,6 +367,7 @@ export function LiveCallsPanel({
           <h2 className="text-base font-bold tracking-tight">Calls</h2>
         </div>
         {statusText && <Badge tone="ember">{statusText}</Badge>}
+        {activeCall?.kind==="video"&&navigator.userAgent?.includes("LocatAndroid/")&&<a href="locat-action://pip" className="rounded-xl bg-s2 p-2 text-xs font-bold">Picture in picture</a>}
         {activeCall && <Button size="sm" variant="secondary" onClick={minimize}>Minimize</Button>}
       </div>
 
@@ -373,7 +376,7 @@ export function LiveCallsPanel({
       {!activeCall && incoming.map((call,index) => (
         <div key={call.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ember/10 p-4 hairline">
           <div>
-            {index===0&&<IncomingStyle/>}<p className="text-sm font-bold">Incoming {call.kind} call from {contactName(call.callerId)}</p>
+            {index===0&&<IncomingStyle peer={call.callerId}/>}<p className="text-sm font-bold">Incoming {call.kind} call from {contactName(call.callerId)}</p>
             <p className="text-xs text-ink-3">DTLS-SRTP media between accepted contacts</p>
           </div>
           <div className="flex gap-2">
@@ -396,14 +399,17 @@ export function LiveCallsPanel({
             <Button size="sm" variant="secondary" onClick={toggleMic}>{micMuted ? "Unmute" : "Mute"}</Button>
             <Button size="sm" variant="danger" onClick={()=>void hangUp()}>Hang up</Button>
           </div>}
-          <div className={compact ? (activeCall.kind==="video"?"fixed right-3 top-[calc(env(safe-area-inset-top)+7rem)] z-40 w-32 overflow-hidden rounded-2xl bg-black shadow-xl":"hidden") : "space-y-2 rounded-xl bg-s2/70 p-2"}>
-          {compact&&activeCall.kind==="video"&&<button type="button" aria-label="Expand floating video" className="absolute inset-0 z-10" onClick={()=>setCompactId("")}/> }
+          <div style={compact&&tile?{...tile,right:"auto"}:undefined} className={compact ? (activeCall.kind==="video"?"fixed right-3 top-[calc(env(safe-area-inset-top)+7rem)] z-40 w-32 overflow-hidden rounded-2xl bg-black shadow-xl":"hidden") : "space-y-2 rounded-xl bg-s2/70 p-2"}>
+          {compact&&activeCall.kind==="video"&&<button type="button" aria-label="Expand floating video" className="absolute inset-0 z-10 touch-none" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,moved:false};}} onPointerMove={e=>{
+            if(!e.currentTarget.hasPointerCapture(e.pointerId)||Math.hypot(e.clientX-drag.current.x,e.clientY-drag.current.y)<6)return;
+            drag.current.moved=true;moveTile({left:Math.max(4,Math.min(innerWidth-132,e.clientX-64)),top:Math.max(12,Math.min(innerHeight-90,e.clientY-36))});
+          }} onClick={()=>{if(!drag.current.moved)setCompactId("");}}/> }
           <p hidden={compact} className="text-sm font-semibold">
             {activeCall.kind === "video" ? "Video" : "Voice"} call with{" "}
             {contactName(activeCall.callerId === accountId ? activeCall.calleeId : activeCall.callerId)}
           </p>
           <div className={activeCall.kind === "video" ? (compact?"block":"grid grid-cols-2 gap-2") : "hidden"}>
-            <video ref={remoteVideoRef} autoPlay playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
+            <video data-remote-call={activeCall.kind} ref={remoteVideoRef} autoPlay playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
             <video hidden={compact} ref={localVideoRef} autoPlay muted playsInline className="w-full rounded-xl bg-black aspect-video object-cover" />
           </div>
           <div className={compact?"hidden":"flex flex-wrap items-center gap-2"}>

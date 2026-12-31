@@ -8,7 +8,7 @@ import {recoveryRoute,validateRecoveryRequest,recoveryAccountTypes,recoveryAccou
 import {createRateLimiter} from './rateLimit.mjs';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 /** Deliberately limited to crypto/session bootstrap. Conversation sending and media are gated. */
-export function createMatrixGateway({phoneAlerts,provider,store,conversations,sessionUser,sessionToken,deviceActor,body,json}){
+export function createMatrixGateway({localMedia=false,phoneAlerts,provider,store,conversations,sessionUser,sessionToken,deviceActor,body,json}){
  const limit=createRateLimiter(240),active=new Map(),identityWrites=new Set();
  return async(req,res,url,origin)=>{
   if(!url.pathname.startsWith('/_matrix/'))return false;
@@ -23,7 +23,9 @@ export function createMatrixGateway({phoneAlerts,provider,store,conversations,se
   if(path==='/_matrix/media/v3/upload'&&req.method==='POST'){
    const retryAfter=limit(user.id);if(retryAfter)throw Object.assign(new Error('Matrix bootstrap rate limit exceeded'),{status:429,retryAfter});
    const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>10*1024*1024)fail(413,'Encrypted media exceeds 10 MiB limit');chunks.push(chunk);}
-   const up=await fetch(provider.origin+'/_matrix/media/v3/upload',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream'},body:Buffer.concat(chunks),redirect:'error',signal:AbortSignal.timeout(30000)});
+   const ttl=req.headers['x-locat-ttl'];
+   if(ttl&&(!localMedia||!['60','3600','86400'].includes(ttl)))fail(400,'Unsupported media expiration');
+   const up=await fetch(provider.origin+'/_matrix/media/v3/upload',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream',...(ttl?{'X-Locat-Ttl':ttl}:{})},body:Buffer.concat(chunks),redirect:'error',signal:AbortSignal.timeout(30000)});
    const data=await up.json().catch(()=>({error:'Media upload failed'}));json(res,up.status,data);return true;
   }
   const mediaDl=/^\/_matrix\/media\/v3\/download\/([^/]+)\/([a-f0-9]{16,64})$/.exec(path);
@@ -32,7 +34,7 @@ export function createMatrixGateway({phoneAlerts,provider,store,conversations,se
    const up=await fetch(provider.origin+path,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(30000)});
    if(!up.ok){const data=await up.json().catch(()=>({error:'Media not found'}));json(res,up.status,data);return true;}
    const buf=Buffer.from(await up.arrayBuffer());
-   res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':buf.length,'X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=3600'});
+   res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':buf.length,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});
    res.end(buf);return true;
   }
   const verification=req.method==='PUT'?verificationRoute(url.pathname):null;

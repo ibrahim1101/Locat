@@ -44,6 +44,16 @@ test('built-in Matrix homeserver supports managed provisioning, key upload/query
     assert.ok(aliceCreds.userId.endsWith(':locat.local'));
     assert.ok(bobCreds.userId.endsWith(':locat.local'));
 
+    const headers={Authorization:'Bearer '+aliceCreds.accessToken,'X-Locat-Ttl':'60'};
+    const uploadMedia=await fetch(homeserver.origin+'/_matrix/media/v3/upload',{method:'POST',headers,body:'synthetic'});
+    const asset=await uploadMedia.json();
+    assert.ok(asset.expires>Date.now());
+    const path=homeserver.origin+'/_matrix/media/v3/download/'+asset.content_uri.slice(6);
+    assert.equal((await fetch(path,{headers})).status,200);
+    const {DatabaseSync}=await import('node:sqlite');
+    const check=new DatabaseSync(join(dir,'matrix-local.sqlite'));
+    check.exec('UPDATE mx_media SET expires=1');check.close();
+    assert.equal((await fetch(path,{headers})).status,404);
     const mx = async (token, method, path, body) => {
       const r = await fetch(homeserver.origin + path, {
         method,
