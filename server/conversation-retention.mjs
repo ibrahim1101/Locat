@@ -44,3 +44,49 @@ export function assertRetentionEnforceable(policy, capabilities) {
   }
   return true;
 }
+
+
+/**
+ * Both participants must agree to an explicit effective policy before a room
+ * can be used. The server default is not silently substituted for an override.
+ * This function only validates agreement; it does not implement transport.
+ */
+export function negotiateConversationRetention({ instanceDefault, participants, capabilities = {} }) {
+  validateRetentionMode(instanceDefault);
+  if (!Array.isArray(participants) || participants.length !== 2) {
+    throw new TypeError('Exactly two participant policies are required');
+  }
+  const [first, second] = participants.map((participant) => {
+    if (!participant || typeof participant !== 'object') {
+      throw new TypeError('Invalid participant policy');
+    }
+    return resolveRetentionPolicy({
+      instanceDefault,
+      conversationOverride: participant.conversationOverride ?? null,
+    });
+  });
+  if (first.mode !== second.mode) {
+    throw new Error('Conversation retention policy mismatch; explicit agreement required');
+  }
+  assertRetentionEnforceable(first, capabilities);
+  return Object.freeze({
+    mode: first.mode,
+    participantAgreement: true,
+    transportVerified: true,
+    // Never confuse agreement with a proof of no server storage.
+    serverNeverStoresMessagesGuaranteed: false,
+  });
+}
+
+/** UI-safe capability disclosure; never promise ephemeral delivery on Matrix. */
+export function retentionModeAvailability(capabilities = {}) {
+  return Object.freeze(Object.values(RETENTION_MODES).map((mode) => ({
+    mode,
+    available: mode === RETENTION_MODES.SERVER_ENCRYPTED ||
+      capabilities.verifiedNoServerPersistence === true,
+    reason: mode !== RETENTION_MODES.SERVER_ENCRYPTED &&
+      capabilities.verifiedNoServerPersistence !== true
+      ? 'Transport has not been verified to avoid server persistence'
+      : null,
+  })));
+}
