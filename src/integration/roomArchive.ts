@@ -1,5 +1,5 @@
 import {MatrixEvent} from 'matrix-js-sdk';
-import {accountRequest} from './accountRequest';
+import {accountRequest} from './accountRequest.ts';
 
 // Only the original encrypted wire event is persisted. Never serialize SDK clearEvent.
 export function roomArchive(account:string,device:string,room:string){

@@ -1,3 +1,4 @@
+import {Together} from './Together';
 import { useSearchParams, useNavigate } from 'react-router';
 import { ArrowUp, ChevronDown, ChevronRight, Clapperboard, Download, Folder, FolderOpen, Heart, Menu, MoreVertical, Music2, Play, RefreshCw, Share2, Tag, Trash2, Upload, CopyCheck, ListPlus, Settings2 } from 'lucide-react';
 import { MediaSharingPanel } from './MediaSharingPanel';
@@ -114,6 +115,8 @@ export function LiveMediaLibrary({ kind }: { kind: LocalMediaKind }) {
   const { user, connection } = useSession();
   const navigate = useNavigate();
   const [sharing, setSharing] = useState(false);
+  const [together,setTogether]=useState(false);
+  const closeTogether=useCallback(()=>setTogether(false),[]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sourceHelp, setSourceHelp] = useState(false);
   const playlistKey = `locat-ui3-playlists:${user?.id ?? (connection.mode === "local-only" ? "local-device" : "signed-out")}`;
@@ -344,8 +347,10 @@ export function LiveMediaLibrary({ kind }: { kind: LocalMediaKind }) {
         </div>
       }
     >
+      {together&&user&&connection.mode==='server'&&kind!=='photo'&&<Together key={user.id+kind} account={user.id} kind={kind} items={items} close={closeTogether}/>}
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={`${title} options`} size="md">
         <div className="space-y-4">
+          {user&&connection.mode==='server'&&kind!=='photo'&&<Button block variant="secondary" onClick={()=>{setMenuOpen(false);setTogether(true);}}>{kind==='video'?'Watch Together':'Listen Together'}</Button>}
           <div className="flex flex-wrap gap-2">
             {kind === "video" && (
               <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-s2/90 px-3.5 text-[13px] font-semibold hairline transition-colors hover:bg-s3">

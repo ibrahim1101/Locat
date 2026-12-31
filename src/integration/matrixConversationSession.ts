@@ -1,5 +1,5 @@
-import {roomArchive} from './roomArchive';
-import {applyAction,type ChatAction} from './chatActions';
+import {roomArchive} from './roomArchive.ts';
+import {applyAction,type ChatAction} from './chatActions.ts';
 import type {MatrixOutbox,PendingMatrixSend} from './matrixOutbox';
 import {MatrixEvent,EventStatus,MsgType,type MatrixClient} from 'matrix-js-sdk';
 import type {VerificationPeer} from './matrixVerificationSession';

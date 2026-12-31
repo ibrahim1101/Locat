@@ -44,7 +44,7 @@ export function StoragePanel({account,room,peer,group=false,onDirect}:{account:s
  {hint&&<p className="text-ember">{folder} · {hint} Moving folders never changes consent.</p>}
  <p>Privacy queues encrypted messages for up to {s.hours} hours. The relay removes them after one device per participant saves and acknowledges them. Open the chat to save. Clearing local data can lose history.</p>
  <p>Changes affect future messages. Older history and backups remain. Attachments and limited-view payloads can stay on the server for up to seven days independently.</p>
- {s.mode!=='direct'&&<Button variant="secondary" block onClick={()=>void change('privacy')}>Use privacy · withdraw my consent</Button>}
+ {s.mode!=='direct'&&<Button variant="secondary" block onClick={()=>void change('privacy')}>{s.policy==='direct'?'End direct mode for both · resume temporary delivery':'Use privacy · withdraw my consent'}</Button>}
  {!group&&s.count===2&&s.policy!=='direct'&&<Button block variant="secondary" onClick={()=>void change('direct')}>Require peer-to-peer</Button>}
  {s.policy==='direct'?(group||s.count!==2?<p>Group delivery paused. Direct text requires two people.</p>:<DirectRoom account={account} room={room}/>):['dynamic','persistent'].includes(s.mode)&&<>
  {s.mode==='persistent'&&<p>Server preference · Keep encrypted history. Approval is optional.</p>}

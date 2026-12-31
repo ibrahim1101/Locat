@@ -3,6 +3,7 @@ import {createRemoteStatusHandler} from './remoteInfrastructure.mjs';
 import { generateTotpSecret, totpOtpAuthUri, verifyTotpCode } from './totp.mjs';
 import { createChallengeStore, toBase64Url, verifyPasskeyAssertion, verifyPasskeyRegistration } from './webauthn.mjs';
 import { createCallStore } from './calls.mjs';
+import {togetherSessions} from './together.mjs';
 import { startLocalMatrixHomeserver } from './matrixLocalHomeserver.mjs';
 const passkeyChallenges = createChallengeStore();
 import {parseAuditQuery} from './auditEvents.mjs';
@@ -149,6 +150,7 @@ import {deviceMedia} from './deviceMedia.mjs';
 const deviceSources=deviceMedia(sessionUser,json,db);
 const sessionSecurity=createSessionSecurityHandler({db,sessionUser,sessionToken:cookie,body,json,scrypt,serialized});
 const phoneAlerts=process.env.LOCAT_EMBEDDED_PHONE==='1'&&host==='127.0.0.1'?createPhoneAlerts(db,()=>process.stdout.write('LOCAT_MESSAGE\n')):null;
+const together=togetherSessions(db);
 const matrixGateway = createMatrixGateway({localMedia:!!localMatrix,phoneAlerts,provider:matrix,store:db.matrixBindings,conversations:db.matrixConversations,sessionUser,sessionToken:cookie,deviceActor:(req,userId,session)=>{const actor=verifyLinkProof(userId,session,req.headers['x-locat-device-proof']);db.link.owned(userId,actor);return actor;},body,json});
 const matrixBinding = createMatrixBindingHandler({phoneAlerts,store:db.matrixBindings,provider:matrix,provisioner:matrixProvisioner,conversations:db.matrixConversations,body,json,audit:db.audit});
 const linkHandler = createLinkHandler({store:db.link,sessionUser,sessionToken:cookie,body,json,audit:db.audit,connectivity,matrixBinding});
@@ -521,6 +523,13 @@ async function handle(req, res, config) {
     const id = url.searchParams.get("id") ?? "";
     const since = Number(url.searchParams.get("since") ?? "0") || 0;
     return json(res, 200, callStore.pullSignals(user.id, id, since));
+  }
+  if(url.pathname==='/api/together'&&req.method==='POST'){
+    const user=sessionUser(req);
+    if(!user||req.headers.origin!==trustedOrigin||req.headers['x-locat-account']!==user.id)return json(res,403,{error:'Account changed'});
+    const input=await authenticatedBody(req,user,4096);
+    const result=together.request(user.id,input);
+    return result?json(res,200,result):json(res,403,{error:'Session unavailable. Check the contact or rejoin.'});
   }
   if(url.pathname==='/api/room-storage'&&req.method==='POST'){
     const user=sessionUser(req);

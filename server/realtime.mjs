@@ -38,7 +38,15 @@ export function attachRealtime(server,{deviceSources,requestOrigin,sessionUser,h
   }catch{reject(socket,'500 Internal Server Error');}
  }
  const timer=setInterval(()=>{
-  for(const [ws,state] of clients){if(ws.readyState!==WebSocket.OPEN){ws.terminate();continue;}if(!valid(ws,state))continue;if(!state.alive){ws.terminate();continue;}state.alive=false;ws.ping();}
+  for(const [ws,state] of clients){
+   // Let ws finish the close handshake and deliver the application close code.
+   if(ws.readyState!==WebSocket.OPEN||!valid(ws,state))continue;
+   if(!state.alive){
+    if(Date.now()-state.pingAt>=Math.max(heartbeatMs,1000))ws.terminate();
+    continue;
+   }
+   state.alive=false;state.pingAt=Date.now();ws.ping();
+  }
  },heartbeatMs);timer.unref();server.on('upgrade',upgrade);
  return {close(){clearInterval(timer);server.off('upgrade',upgrade);for(const ws of clients.keys())ws.terminate();wss.close();},size:()=>clients.size};
 }

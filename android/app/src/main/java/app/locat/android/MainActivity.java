@@ -403,7 +403,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootLayout);
 
         WebSettings s = webView.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.9");
+        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.1.0");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -1318,6 +1318,22 @@ public class MainActivity extends AppCompatActivity {
         new ActivityResultContracts.OpenDocumentTree(),tree->{
             if(tree!=null)screen("db",Replica.set(this,tree)?"Destination saved for future snapshots.":"Folder unavailable or backup busy.");
         });
+    private final ActivityResultLauncher<Intent> piUnlock=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),r->{
+            if(r.getResultCode()!=RESULT_OK)return;
+            EditText code=new EditText(this);
+            code.setHint("LC1 pairing line");
+            code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+            new AlertDialog.Builder(this).setTitle("Pair private receiver").setView(code)
+                .setMessage("Paste the full pairing line from your own Pi. Pairing sends a new encrypted backup when hosting and every scheduled copy after that.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Pair and send",(dialog,which)->{
+                    try{AutoBackup.pair(this,code.getText().toString().trim());screen("db","Receiver saved. Check the transfer status below.");}
+                    catch(Exception e){screen("db","Check your pairing line and wait for active backups to finish.");}
+                    finally{code.setText("");}
+                }).show();
+        });
+
     private final ActivityResultLauncher<Intent> replicaUnlock=registerForActivityResult(
         new ActivityResultContracts.StartActivityForResult(),r->{
             if(r.getResultCode()==RESULT_OK)replicaFolder.launch(null);
@@ -1368,7 +1384,7 @@ public class MainActivity extends AppCompatActivity {
         boolean enabled=plan.contains("secret");
         line("Automatic backups",18,primaryText);
         line(enabled?"Every "+plan.getInt("hours",24)+" h  ·  Keep "+plan.getInt("keep",7)+"  ·  While hosting":"Off  ·  Copies stay in app storage",13,secondaryText);
-        if(AutoBackup.working)line("Saving encrypted snapshot…",13,accentColor);
+        if(AutoBackup.working)line("Processing encrypted backup…",13,accentColor);
         else if(enabled&&plan.getBoolean("failed",false))line("Backup failed. Check available space, password settings and 64 MiB limit. Retrying while hosting.",13,errorText);
         else if(enabled)line(plan.getLong("next",0)<=System.currentTimeMillis()?"Due on next server check":"Next due  ·  "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(plan.getLong("next",0))),13,secondaryText);
         Button configure=makeButton(enabled?"Change schedule":"Set up schedule",false);
@@ -1380,6 +1396,35 @@ public class MainActivity extends AppCompatActivity {
         if(enabled){
             Button off=makeButton("Disable automatic backups",false);
             off.setOnClickListener(v->{AutoBackup.disable(this);screen("db",null);});internalCard.addView(off);
+        }
+        line("Private Pi receiver",17,primaryText);
+        if(!enabled)line("Set up automatic backups first.",13,secondaryText);
+        else if(plan.contains("pi")){
+            long received=plan.getLong("piTime",0);
+            line(received>0?"Last verified upload · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(received)):"No confirmed upload yet",13,secondaryText);
+            if(plan.getBoolean("piError",false))line("Upload failed. Check the network, certificate and Pi storage. Local backup is separate.",13,accentColor);
+            if(plan.contains("piFile")&&!AutoBackup.working){
+                long retryAt=plan.getLong("piNext",0);
+                line(retryAt<=System.currentTimeMillis()?"Upload pending while hosting":"Next retry while hosting · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(retryAt)),13,secondaryText);
+                Button retry=makeButton("Retry saved upload",false);
+                retry.setEnabled(PhoneHostService.url!=null);
+                retry.setOnClickListener(v->{plan.edit().putLong("piNext",0).apply();AutoBackup.tick(getApplicationContext());screen("db","Retry requested");});
+                internalCard.addView(retry);
+            }
+            Button send=makeButton("Send fresh backup",false);
+            send.setEnabled(!AutoBackup.working&&PhoneHostService.url!=null);
+            send.setOnClickListener(v->{plan.edit().putLong("next",0).apply();AutoBackup.tick(getApplicationContext());screen("db","New snapshot requested");});
+            internalCard.addView(send);
+            Button forget=makeButton("Disconnect Pi",false);
+            forget.setOnClickListener(v->{AutoBackup.disconnect(this);screen("db","Future uploads disabled. An active transfer may finish.");});
+            internalCard.addView(forget);
+        }else{
+            Button pair=makeButton("Pair Raspberry Pi",false);
+            pair.setEnabled(!AutoBackup.working);
+            pair.setOnClickListener(v->{
+                Intent check=getSystemService(android.app.KeyguardManager.class).createConfirmDeviceCredentialIntent("Pair private receiver",null);
+                if(check!=null)piUnlock.launch(check);else screen("db","Set a device lock first.");
+            });internalCard.addView(pair);
         }
         line("Encrypted second copy",17,primaryText);
         line("Choose a trusted folder or mounted home share. Copies follow the schedule. Manage destination storage separately.",13,secondaryText);
@@ -1517,7 +1562,7 @@ public class MainActivity extends AppCompatActivity {
             back.setOnClickListener(v->screen(mode.equals("db")?"server":"home",null));
             internalCard.addView(back);
         }
-        addBadge(home?"ON DEVICE    /    1.0.9":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
+        addBadge(home?"ON DEVICE    /    1.1.0":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
         if (notice != null && !notice.isEmpty()) {
             TextView err = new TextView(this);
             err.setText(notice);

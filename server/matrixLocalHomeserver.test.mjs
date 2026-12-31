@@ -137,9 +137,10 @@ test('built-in Matrix homeserver supports managed provisioning, key upload/query
     control(a,'ack',{ids});control(b,'ack',{ids});
     assert.equal((await timeline()).length,1);
     control(a,'direct');
-    assert.equal(control(b,'privacy').policy,'direct');
+    assert.equal(control(b,'read').policy,'direct');
     assert.equal((await send('txn4')).status,403);
-    assert.equal(control(a,'privacy').policy,'privacy');
+    assert.equal(control(b,'privacy').policy,'privacy');
+    assert.equal((await send('txn5')).status,200);
     assert.equal((await timeline()).length,1);
 
     // Revoke Alice's device
