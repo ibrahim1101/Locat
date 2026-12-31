@@ -688,6 +688,37 @@ async function handle(req, res, config) {
     const user = sessionUser(req);
     return json(res, user ? 200 : 401, user ? { user: publicUser(user) } : { error: "Not authenticated" });
   }
+  // Privacy preference management only: does not activate transport retention.
+  if (url.pathname === "/api/conversations/retention" && ["GET", "POST", "DELETE"].includes(req.method)) {
+    const user = sessionUser(req);
+    if (!user) return json(res, 401, { error: "Not authenticated" });
+    if (req.method !== "GET" && req.headers.origin !== trustedOrigin)
+      return json(res, 403, { error: "Origin mismatch" });
+    const input = req.method === "GET" ? { userId: url.searchParams.get("userId") }
+      : await authenticatedBody(req, user, 1024);
+    const otherId = input?.userId;
+    if (typeof otherId !== "string" || !/^[a-f0-9]{32}$/.test(otherId) || otherId === user.id)
+      return json(res, 400, { error: "Invalid contact" });
+    if (!db.acceptedContact(user.id, otherId) || db.blocked(user.id, otherId))
+      return json(res, 403, { error: "Accepted, unblocked contact required" });
+    const store = db.conversationRetention;
+    if (req.method === "POST") {
+      if (!["device_only", "server_encrypted", "ephemeral"].includes(input.mode))
+        return json(res, 400, { error: "Invalid retention mode" });
+      store.set(user.id, otherId, input.mode);
+      db.audit(user.id, "conversation.retention.preference.updated");
+    } else if (req.method === "DELETE") {
+      store.clear(user.id, otherId);
+      db.audit(user.id, "conversation.retention.preference.cleared");
+    }
+    const preferences = store.get(user.id, otherId);
+    return json(res, 200, {
+      defaultMode: store.defaultMode,
+      preferences: preferences.map(({ userId, mode, updatedAt }) => ({ userId, mode, updatedAt })),
+      enforced: false,
+      warning: "Preferences only. Matrix server persistence is not controlled by this setting.",
+    });
+  }
   if (url.pathname === "/api/contacts" && req.method === "GET") {
     const user = sessionUser(req);
     if (!user) return json(res, 401, { error: "Not authenticated" });
