@@ -21,7 +21,18 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - name: Offline ingress and isolated Linux host connector acceptance
-        run: node tools/host-connector-acceptance.mjs
+        run: |
+          set -o pipefail
+          mkdir -p test-results
+          node tools/host-connector-acceptance.mjs 2>&1 | tee test-results/host-connector-acceptance.log
+      - name: Upload connector failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: connector-preparation-diagnostics
+          path: test-results/host-connector-acceptance.log
+          if-no-files-found: warn
+          retention-days: 7
   verify:
     strategy:
       fail-fast: false
@@ -90,7 +101,18 @@ jobs:
         if: runner.os == 'Linux'
         env:
           LOCAT_TEST_SYNAPSE_PYTHON: ${{ runner.temp }}/locat-matrix-python/bin/python
-        run: npm run test:matrix
+        run: |
+          set -o pipefail
+          mkdir -p test-results
+          npm run test:matrix 2>&1 | tee test-results/matrix-acceptance.log
+      - name: Upload Matrix acceptance diagnostics
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: matrix-acceptance-diagnostics
+          path: test-results/matrix-acceptance.log
+          if-no-files-found: warn
+          retention-days: 7
 
   browser-foundation:
     runs-on: ubuntu-latest
