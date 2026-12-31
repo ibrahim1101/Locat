@@ -55,3 +55,20 @@ test('temporary encrypted delivery requires each room member acknowledgement and
   assert.equal(sql.prepare("SELECT count(*) AS count FROM mx_events WHERE eventId='friend-event'").get().count,1);
  }finally{sql.close();}
 });
+
+
+test('a participant cannot silently replace their own storage-retention approval',()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec("CREATE TABLE mx_room_members(roomId,userId,membership);CREATE TABLE mx_events(eventId,roomId);INSERT INTO mx_room_members VALUES('family','alice','join'),('family','bob','join')");
+  const store=roomStorage(sql);
+  store.request('alice',false,{room:'family',op:'approve',days:7});
+  assert.throws(()=>store.request('alice',false,{room:'family',op:'approve',days:30}),/Withdraw the existing storage approval/);
+  assert.equal(sql.prepare("SELECT days FROM storageVotes WHERE room='family' AND actor='alice'").get().days,7);
+  assert.equal(store.status('family').policy,'privacy');
+  store.request('bob',false,{room:'family',op:'approve',days:7});
+  assert.equal(store.status('family').policy,'persistent');
+  store.request('alice',false,{room:'family',op:'privacy'});
+  assert.equal(store.status('family').policy,'privacy','Consent withdrawal must disable persistence');
+ }finally{sql.close();}
+});
