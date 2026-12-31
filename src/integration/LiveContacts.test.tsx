@@ -45,3 +45,20 @@ it('keeps refresh available after a failed action cancels an older loading reque
  vi.stubGlobal('fetch',vi.fn(async(path:string,options?:RequestInit)=>path==='/api/contacts'?new Promise<Response>((_resolve,reject)=>options?.signal?.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')),{once:true})):options?.method==='POST'?reply({error:'Mutation rejected'},403):reply({users:[peer]})));
  render(<MemoryRouter><LiveContacts/></MemoryRouter>);fireEvent.change(screen.getByPlaceholderText('Exact username or LC code'),{target:{value:'bob'}});fireEvent.click(screen.getByRole('button',{name:'Find contact'}));fireEvent.click(await screen.findByRole('button',{name:'Add'}));await screen.findByText('Mutation rejected');fireEvent.click(screen.getByRole('button',{name:'Chat menu'}));expect(screen.getByRole('button',{name:'Refresh contacts'})).toBeEnabled();
 });
+
+it('stores direct chat folders on this account and filters the inbox',async()=>{
+ const contacts=['Bob','Tom'].map(name=>({status:'accepted',direction:'incoming',user:{id:name,displayName:name,username:name.toLowerCase(),lcCode:'LC-1111'}}));
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({contacts,blocked:[]}))));
+ const key='locat:folders:v1:'+session.user.id;
+ render(<MemoryRouter><LiveContacts/></MemoryRouter>);
+ fireEvent.click(await screen.findByLabelText('Options for Bob'));
+ fireEvent.click(screen.getByText(/Folder · Unfiled/));
+ fireEvent.change(screen.getByLabelText('Custom folder'),{target:{value:'Studio'}});
+ fireEvent.click(screen.getByText('Move chat'));
+ expect(JSON.parse(localStorage.getItem(key)!)).toEqual({Bob:'Studio'});
+ fireEvent.click(screen.getByText(/Direct chat folders/));
+ fireEvent.click(screen.getByText('Studio'));
+ expect(screen.queryByLabelText('Options for Tom')).toBeNull();
+ expect(screen.getByLabelText('Options for Bob')).toBeTruthy();
+ localStorage.removeItem(key);
+});

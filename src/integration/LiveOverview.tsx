@@ -1,3 +1,4 @@
+import {LibraryReview,ServerMatches} from "./LibraryReview";
 import {useShortcuts} from './useShortcuts';
 import {Sheet} from '../ui';
 import { useRef, useState } from "react";
@@ -97,7 +98,7 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
 
   if (kind === "search") {
     const q = query.trim().toLowerCase();
-    const matchedMedia = items.filter((item) => !q || item.name.toLowerCase().includes(q) || item.album.toLowerCase().includes(q));
+    const matchedMedia = items.filter((item) => !q || item.name.toLowerCase().includes(q) || item.album.toLowerCase().includes(q) || item.tags?.some(t=>t.toLowerCase().includes(q)));
     const matchedModules = q ? visibleModules.filter((m) => `${m.name} ${m.tagline} ${m.keywords ?? ""}`.toLowerCase().includes(q)) : [];
     return (
       <Screen
@@ -106,6 +107,8 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
         toolbar={<SearchField value={query} onChange={setQuery} placeholder="Search your imported media" autoFocus />}
       >
         <div className="mx-auto max-w-5xl space-y-8">
+          {online&&user&&q&&<ServerMatches account={user.id} key={user.id+q} q={q}/>}
+          {!q&&<LibraryReview key={user?.id} items={items}/> }
           {matchedModules.length > 0 && (
             <section className="space-y-3 animate-rise">
               <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-ink-3">Modules</h2>

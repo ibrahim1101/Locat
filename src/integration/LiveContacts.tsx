@@ -32,6 +32,19 @@ function OwnedContacts({accountId}:{accountId:string}){
   const [activity,setActivity]=useState<Record<string,number>>({});
   const [retry,setRetry]=useState(0),lastRetry=useRef(0);
   const handle=owner?.handle;
+  const folderKey='locat:folders:v1:'+accountId;
+  const [folder,setFolder]=useState(''),[custom,setCustom]=useState('');
+  const [labels,setLabels]=useState<Record<string,string>>(()=>{
+    try{return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(folderKey)||'{}')).filter(([,v])=>typeof v==='string')) as Record<string,string>;}catch{return {};}
+  });
+  const folders=[...new Set(['Personal','Family','Work',...Object.values(labels)])];
+  const [unread,setUnread]=useState<string[]>([]);
+  function assign(id:string,name:string){
+    const next={...labels};
+    if(name)next[id]=name;else delete next[id];
+    try{localStorage.setItem(folderKey,JSON.stringify(next));setLabels(next);setOptions(null);setCustom('');setFolder('');}
+    catch{setError('Could not save folder.');}
+  }
   const inThread=!!peerId;
   useEffect(()=>{
     let active=true,loadingIndex=false,failed=false;
@@ -41,6 +54,15 @@ function OwnedContacts({accountId}:{accountId:string}){
       const sync=handle.syncStatus();
       setStatus(failed?'Sync unavailable':sync==='SYNCING'||sync==='PREPARED'?'Connected':sync==='ERROR'?'Reconnecting…':'Connecting…');
       const next=Object.fromEntries(direct.map(row=>[row.peerId,handle.activity(row.roomId)]));
+      const unseen=direct.filter(row=>{
+        const stamp=handle.activity(row.roomId,true);
+        const key=folderKey+':seen:'+row.peerId;
+        try{
+          if(row.peerId===peerId&&document.visibilityState==='visible'&&stamp)localStorage.setItem(key,String(stamp));
+          return stamp>Number(localStorage.getItem(key)||0);
+        }catch{return false;}
+      }).map(row=>row.peerId);
+      setUnread(old=>old.join()===unseen.join()?old:unseen);
       setActivity(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
     }
     async function refreshIndex(){
@@ -66,7 +88,7 @@ function OwnedContacts({accountId}:{accountId:string}){
     const tick=setInterval(update,2000),indexTimer=setInterval(refreshIndex,30000);
     window.addEventListener('focus',refreshIndex);
     return()=>{active=false;clearInterval(tick);clearInterval(indexTimer);window.removeEventListener('focus',refreshIndex);};
-  },[handle,inThread,retry]);
+  },[handle,inThread,retry,folderKey,peerId]);
   const lifetime=useRef(new AbortController()),listControl=useRef<AbortController|null>(null),searchControl=useRef<AbortController|null>(null),listGeneration=useRef(0),searchGeneration=useRef(0),operationBusy=useRef(false);
   const api=useCallback((path:string,payload?:object,signal?:AbortSignal)=>accountRequest(path,accountId,payload,signal?AbortSignal.any([lifetime.current.signal,signal]):lifetime.current.signal),[accountId]);
   const refresh=useCallback(async()=>{
@@ -93,8 +115,8 @@ function OwnedContacts({accountId}:{accountId:string}){
     setOptions(null);
   }
   const matches=(value:string)=>value.toLowerCase().includes(filter.trim().toLowerCase());
-  const visibleGroups=tab==='Archived'||tab==='Requests'||tab==='Friends'?[]:groups.filter(g=>matches(g.name));
-  const shown=contacts.filter(c=>(tab==='Archived')===(c.status==='accepted'&&!!prefs[c.user.id]?.archived)&&tab!=='Groups'&&(tab!=='Friends'||c.status==='accepted')&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
+  const visibleGroups=folder||tab==='Archived'||tab==='Requests'||tab==='Friends'?[]:groups.filter(g=>matches(g.name));
+  const shown=contacts.filter(c=>(!folder||(folder==="Unread"?unread.includes(c.user.id):labels[c.user.id]===folder))&&(tab==='Archived')===(c.status==='accepted'&&!!prefs[c.user.id]?.archived)&&tab!=='Groups'&&(tab!=='Friends'||c.status==='accepted')&&(tab!=='Requests'||c.status==='pending')&&matches([c.user.displayName,c.user.username,c.user.lcCode].join(' ')))
     .sort((a,b)=>Number(!!prefs[b.user.id]?.pinned)-Number(!!prefs[a.user.id]?.pinned)||(activity[b.user.id]||0)-(activity[a.user.id]||0));
   const acceptedContacts=contacts.filter(c=>c.status==='accepted');
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
@@ -107,12 +129,21 @@ function OwnedContacts({accountId}:{accountId:string}){
       <SearchField value={filter} onChange={setFilter} placeholder="Search chats"/>
       <div className="flex flex-wrap gap-1" role="group" aria-label="Filter chats">
         {(['All','Friends','Groups','Requests','Archived'] as const).map(item=><button key={item} type="button" aria-pressed={tab===item}
-          className={`rounded-full px-2.5 py-2 text-xs font-semibold ${tab===item?'bg-emerald-700 text-white':'bg-s2 text-ink-2'}`}
-          onClick={()=>setTab(item)}>{item}</button>)}
+          className={`rounded-full px-2.5 py-2 text-xs font-semibold ${tab===item?'bg-ember text-black':'bg-s2 text-ink-2'}`}
+          onClick={()=>{setTab(item);setFolder("");}}>{item}</button>)}
       </div>
+      <details>
+        <summary className="cursor-pointer text-sm text-ember">Direct chat folders · {folder||'All'} · {unread.length} unread</summary>
+        <div className="flex flex-wrap gap-1 py-2">{['','Unread',...folders].map(name=>
+          <Button key={name} size="sm" variant="ghost" onClick={()=>{setFolder(name);setTab('Friends');}}>{name||'All folders'}</Button>)}</div>
+      </details>
       <Sheet open={!!options} onClose={()=>setOptions(null)} title={options?.displayName||'Chat options'} size="sm">
         {options&&<div className="space-y-2">
-          <p className="text-xs text-ink-3">On this device</p>
+          <details><summary className="cursor-pointer text-ember">Folder · {labels[options.id]||'Unfiled'}</summary>
+            <div className="flex flex-wrap gap-1">{['',...folders].map(name=><Button key={name} size="sm" variant="ghost" onClick={()=>assign(options.id,name)}>{name||'Remove from folder'}</Button>)}</div>
+            <TextField label="Custom folder" value={custom} maxLength={28} onChange={e=>setCustom(e.target.value)}/>
+            <Button disabled={!custom.trim()||custom.trim().toLowerCase()==='unread'} onClick={()=>assign(options.id,custom.trim())}>Move chat</Button>
+          </details>
           {(['pinned','muted','archived'] as const).map(key=><Button key={key} block variant="ghost" onClick={()=>toggle(options.id,key)}>{({pinned:['Pin chat','Unpin chat'],muted:['Mute messages','Unmute messages'],archived:['Archive chat','Unarchive chat']})[key][Number(!!prefs[options.id]?.[key])]}</Button>)}
         </div>}
       </Sheet>
@@ -181,7 +212,7 @@ function OwnedContacts({accountId}:{accountId:string}){
           ))}
         </div>
       )}
-      {!loading&&(filter.trim()||tab!=='All')&&!shown.length&&!visibleGroups.length&&<p role="status">No matching chats</p>}
+      {!loading&&(folder||filter.trim()||tab!=='All')&&!shown.length&&!visibleGroups.length&&<p role="status">No matching chats</p>}
       <div className="space-y-2">{shown.map(contact => {
         const accepted = contact.status === "accepted";
         return (

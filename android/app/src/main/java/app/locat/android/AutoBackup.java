@@ -60,6 +60,7 @@ final class AutoBackup {
                 File[] copies=files(c);
                 int retained=1;
                 for(File f:copies)if(!result.equals(f)&&retained++>=plan.getInt("keep",7))f.delete();
+                Replica.mirror(c,result);
             }catch(Exception failure){
                 plan.edit().putBoolean("failed",true).putLong("next",System.currentTimeMillis()+900000).apply();
             }finally{working=false;}

@@ -403,7 +403,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootLayout);
 
         WebSettings s = webView.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.7");
+        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.8");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -1094,7 +1094,17 @@ public class MainActivity extends AppCompatActivity {
             showConnectionError(url.split("#",2)[0], "Timed out waiting for server response (12s).");
         };
         mainHandler.postDelayed(pendingLoadTimeout, 12_000);
-        if(mode.equals("client")&&!url.contains("#")&&!url.contains("?")&&!url.startsWith(PhoneHostService.ORIGIN))prefs.edit().putString("lastClient",url).apply();
+        if(mode.equals("client")&&!url.startsWith(PhoneHostService.ORIGIN)){
+            Uri target=Uri.parse(url);
+            if(target.getUserInfo()==null&&target.getQuery()==null&&target.getFragment()==null&&
+               ("".equals(target.getPath())||"/".equals(target.getPath()))){
+                String origin=target.getScheme()+"://"+target.getEncodedAuthority();
+                java.util.LinkedHashSet<String> history=new java.util.LinkedHashSet<>();
+                history.add(origin);
+                for(String old:prefs.getString("recent","").split(" "))if(history.size()<8&&isAllowedUrl(old))history.add(old);
+                prefs.edit().putString("lastClient",origin).putString("recent",android.text.TextUtils.join(" ",history)).apply();
+            }
+        }
         webView.loadUrl(url);
     }
 
@@ -1304,6 +1314,15 @@ public class MainActivity extends AppCompatActivity {
         };
         internalCard.addView(art,new LinearLayout.LayoutParams(-1,dp(88)));
     }
+    private final ActivityResultLauncher<Uri> replicaFolder=registerForActivityResult(
+        new ActivityResultContracts.OpenDocumentTree(),tree->{
+            if(tree!=null)screen("db",Replica.set(this,tree)?"Destination saved for future snapshots.":"Folder unavailable or backup busy.");
+        });
+    private final ActivityResultLauncher<Intent> replicaUnlock=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),r->{
+            if(r.getResultCode()==RESULT_OK)replicaFolder.launch(null);
+        });
+
     private final ActivityResultLauncher<Intent> setupPlan=registerForActivityResult(
         new ActivityResultContracts.StartActivityForResult(),r->{
             if(r.getResultCode()!=RESULT_OK)return;
@@ -1361,6 +1380,21 @@ public class MainActivity extends AppCompatActivity {
         if(enabled){
             Button off=makeButton("Disable automatic backups",false);
             off.setOnClickListener(v->{AutoBackup.disable(this);screen("db",null);});internalCard.addView(off);
+        }
+        line("Encrypted second copy",17,primaryText);
+        line("Choose a trusted folder or mounted home share. Copies follow the schedule. Manage destination storage separately.",13,secondaryText);
+        if(plan.contains("tree")){
+            long copied=plan.getLong("copied",0);
+            line(plan.getBoolean("copyError",false)?"Copy failed. Check access and ignore .partial files.":copied==0?"Waiting for next snapshot":"Verified copy · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(copied)),13,accentColor);
+            Button disconnect=makeButton("Disconnect folder",false);
+            disconnect.setOnClickListener(v->screen("db",Replica.set(this,null)?"Folder disconnected":"Backup busy"));
+            internalCard.addView(disconnect);
+        }else if(enabled){
+            Button pick=makeButton("Choose copy folder",false);
+            pick.setOnClickListener(v->{
+                Intent check=getSystemService(android.app.KeyguardManager.class).createConfirmDeviceCredentialIntent("Choose backup destination",null);
+                if(check!=null)replicaUnlock.launch(check);else screen("db","Set a device lock first.");
+            });internalCard.addView(pick);
         }
         java.io.File[] files=AutoBackup.files(this);
         if(files.length>0){
@@ -1483,7 +1517,7 @@ public class MainActivity extends AppCompatActivity {
             back.setOnClickListener(v->screen(mode.equals("db")?"server":"home",null));
             internalCard.addView(back);
         }
-        addBadge(home?"ON DEVICE    /    1.0.7":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
+        addBadge(home?"ON DEVICE    /    1.0.8":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
         if (notice != null && !notice.isEmpty()) {
             TextView err = new TextView(this);
             err.setText(notice);
@@ -1510,6 +1544,13 @@ public class MainActivity extends AppCompatActivity {
         line("Client",24,primaryText);
         String savedAddress = prefs.getString("lastClient",prefs.getString(KEY_URL, ""));
         if (!PhoneHostService.ORIGIN.equals(savedAddress)&&isAllowedUrl(savedAddress)) addServerRow("Last server", savedAddress, "Saved");
+        String recent=prefs.getString("recent","");
+        for(String old:recent.split(" "))if(!old.equals(savedAddress)&&isAllowedUrl(old))addServerRow("Recent server",old,"Client");
+        if(!recent.isEmpty()){
+            Button clear=makeButton("Clear recent addresses",false);
+            clear.setOnClickListener(v->{prefs.edit().remove("recent").putString("lastClient","").apply();screen("client",null);});
+            internalCard.addView(clear);
+        }
         for (DiscoveredServer s : servers) {
             if (s.url.equals(savedAddress)) continue;
             addServerRow(s.name, s.url, s.tls ? "HTTPS" : "Home Wi-Fi");
