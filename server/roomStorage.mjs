@@ -78,7 +78,7 @@ export function roomStorage(sql){
    if(op==='direct'&&members(room).length!==2)throw Error();
    signals.delete(room);clear(room);
    if(op==='direct')sql.prepare('INSERT OR IGNORE INTO storageDirect VALUES(?,?)').run(room,actor);
-   else sql.prepare('DELETE FROM storageDirect WHERE room=? AND actor=?').run(room,actor);
+   else sql.prepare('DELETE FROM storageDirect WHERE room=?').run(room);
    log(room,status(room).policy);
   }else if(op==='approve'){
    const s=status(room);
