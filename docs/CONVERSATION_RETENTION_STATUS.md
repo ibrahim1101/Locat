@@ -10,9 +10,19 @@ This document distinguishes stored preferences from enforced message retention.
 - `negotiateConversationRetention` requires matching effective preferences and rejects unverified no-persistence transports.
 - Tests are authored but must be run in a Node 24+ checkout.
 
+## API (preferences only)
+
+`GET /api/conversations/retention?userId=<contact-id>` returns the stored preferences.
+
+`POST /api/conversations/retention` accepts JSON `{ "userId": "<contact-id>", "mode": "server_encrypted" }`.
+
+`DELETE /api/conversations/retention` accepts JSON `{ "userId": "<contact-id>" }`.
+
+All routes require an authenticated session and accepted, unblocked contact. Mutations require the trusted Origin. These routes return `enforced: false` because the transport does not yet implement no-persistence modes. Do not expose these controls as effective message retention settings.
+
 ## Not yet implemented
 
-- Authenticated HTTP endpoints with accepted-contact authorization and CSRF/origin checks.
+- HTTP endpoint integration tests and security review (authenticated endpoints now implemented, with accepted-contact authorization and origin checks).
 - Server-wide operator-configurable default and permission-controlled administration.
 - UI for changing or accepting chat policies.
 - Wiring policy checks into room creation, sending, receiving, history and backups.
