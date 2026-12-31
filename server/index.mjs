@@ -750,12 +750,14 @@ async function handle(req, res, config) {
     if (!db.userById(input.userId)) return json(res, 404, { error: "Contact unavailable" });
     if (url.pathname === "/api/contacts/block") {
       if (typeof input.blocked !== "boolean") return json(res, 400, { error: "Invalid block state" });
+      if(input.blocked)localMatrix?.delivery.detach(db.matrixConversations.roomForPair(user.id,input.userId));
       db.block(user.id, input.userId, input.blocked);
       db.audit(user.id, input.blocked ? "contact.blocked" : "contact.unblocked");
       return json(res, 200, { ok: true });
     }
     if (db.blocked(user.id, input.userId)) return json(res, 403, { error: "Contact unavailable" });
     if (url.pathname === "/api/contacts/cancel" || url.pathname === "/api/contacts/remove") {
+      if(url.pathname==="/api/contacts/remove")localMatrix?.delivery.detach(db.matrixConversations.roomForPair(user.id,input.userId));
       const result=url.pathname==="/api/contacts/cancel"?db.cancelContact(user.id,input.userId):db.removeContact(user.id,input.userId);
       if(!result.changes)return json(res,404,{error:"Matching contact relationship not found"});
       db.audit(user.id,url.pathname==="/api/contacts/cancel"?"contact.request.cancelled":"contact.removed");return json(res,200,{ok:true});

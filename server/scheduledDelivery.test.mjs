@@ -29,6 +29,13 @@ test('encrypted schedule survives restart, enforces cancellation, policy and rev
   assert.throws(()=>call('cancel',{id},2));
   call('cancel',{id});
   assert.equal(call('list').rows.length,0);
+  for(const actor of ['alice','bob'])host.storage.request(actor,false,{op:'approve',days:7,room:'room'});
+  assert.equal(host.storage.status('room').policy,'persistent');
+  call('add');host.delivery.detach('other');assert.equal(call('list').rows.length,1);
+  host.delivery.detach('room');
+  assert.equal(call('list').rows.length,0);
+  assert.equal(host.storage.status('room').approved,0);
+  assert.equal(host.storage.status('room').policy,'privacy');
   call('add');host.delivery.flush(()=>null,()=>{},due);assert.equal(count(),0);
   call('add');host.delivery.flush(()=>({...access(),devices:['new']}),()=>{},due);assert.equal(count(),0);
   call('add');host.storage.request('alice',false,{op:'direct',room:'room'});

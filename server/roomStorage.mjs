@@ -21,7 +21,7 @@ export function roomStorage(sql){
   const persistent=people.length>=2&&approved===people.length&&['dynamic','persistent'].includes(mode);
   return {mode,hours,policy:direct?'direct':persistent?'persistent':'privacy',days,approved,count:people.length};
  }
- function clear(room){sql.prepare('DELETE FROM storageVotes WHERE room=?').run(room);}
+ function clear(room){signals.delete(room);sql.prepare('DELETE FROM storageVotes WHERE room=?').run(room);}
  function log(room,action){
   sql.prepare('INSERT INTO storageLog VALUES(?,?,?)').run(room,Date.now(),action);
   sql.prepare('DELETE FROM storageLog WHERE room=? AND rowid NOT IN(SELECT rowid FROM storageLog WHERE room=? ORDER BY rowid DESC LIMIT 10)').run(room,room);

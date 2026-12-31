@@ -9,6 +9,9 @@ export function matrixConversationStore(sql,bindings){
  return {
   reserve(userId,actor,peerId){bindings.peer(userId,actor,peerId);contact(userId,peerId);const [low,high]=pair(userId,peerId);const existing=sql.prepare('SELECT * FROM matrixConversations WHERE lowId=? AND highId=?').get(low,high);if(existing)return {...existing,created:false};const operationId=randomUUID();const inserted=sql.prepare("INSERT INTO matrixConversations(lowId,highId,operationId,status,createdAt) VALUES(?,?,?,'pending',?) ON CONFLICT(lowId,highId) DO NOTHING").run(low,high,operationId,Date.now());if(!inserted.changes)return {...sql.prepare('SELECT * FROM matrixConversations WHERE lowId=? AND highId=?').get(low,high),created:false};return {lowId:low,highId:high,operationId,status:'pending',created:true};},
   complete(operationId,roomId){if(typeof roomId!=='string'||!validConversationRoomId(roomId))fail(502,'Invalid encrypted room response');const result=sql.prepare("UPDATE matrixConversations SET roomId=?,status='ready' WHERE operationId=? AND status='pending'").run(roomId,operationId);if(result.changes!==1)fail(409,'Conversation reservation changed');},
+  roomForPair(a,b){
+   return sql.prepare("SELECT roomId FROM matrixConversations WHERE lowId=? AND highId=? AND status='ready'").get(...pair(a,b))?.roomId;
+  },
   inbox(userId){
    const rows=sql.prepare("SELECT roomId,lowId,highId FROM matrixConversations WHERE status='ready' AND (lowId=? OR highId=?) ORDER BY createdAt LIMIT 100").all(userId,userId);
    return rows.filter(row=>this.permits(userId,row.roomId)).map(row=>({

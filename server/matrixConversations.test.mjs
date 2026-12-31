@@ -21,7 +21,14 @@ test('private room bootstrap is pair-idempotent, encrypted, bounded to accepted 
   assert.deepEqual(db.matrixConversations.inbox(alice),[{roomId:result.roomId,peerId:bob}]);
   assert.deepEqual(db.matrixConversations.inbox(bob),[{roomId:result.roomId,peerId:alice}]);
   assert.deepEqual(db.matrixConversations.inbox(eve),[]);
+  assert.equal(db.matrixConversations.roomForPair(bob,alice),result.roomId);
+  assert.equal(db.matrixConversations.roomForPair(eve,alice),undefined);
+  const snapshot=db.scheduledAccess(alice,actors[alice],result.roomId);
+  assert.equal(snapshot.sender,'@u0:matrix.test');
+  assert.equal(snapshot.recipient,'@u1:matrix.test');
+  assert.equal(db.scheduledAccess(alice,actors[bob],result.roomId),null);
   db.removeContact(alice,bob);
+  assert.equal(db.scheduledAccess(alice,actors[alice],result.roomId),null);
   assert.deepEqual(db.matrixConversations.inbox(bob),[]);
   assert.equal(db.matrixConversations.permits(alice,result.roomId),false);await assert.rejects(create(alice,bob),{status:404});db.requestContact(alice,bob);db.respondContact(bob,alice,true);db.block(alice,bob,true);assert.deepEqual(db.matrixConversations.inbox(bob),[]);assert.equal(db.matrixConversations.permits(bob,result.roomId),false);
   db.requestContact(alice,eve);db.respondContact(eve,alice,true);mode='hold';const pending=create(alice,eve);while(!release)await new Promise(resolve=>setTimeout(resolve,5));await assert.rejects(create(eve,alice),{status:409});valid=false;release();await assert.rejects(pending,{status:401});assert.equal(count,2);valid=true;assert.equal((await create(alice,eve)).created,false);assert.equal(count,2);

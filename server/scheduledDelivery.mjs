@@ -61,5 +61,16 @@ export function scheduledDelivery(sql,storage,insertEvent){
    try{notify(row.account,row.room,event);}catch{/* A notification failure cannot replay a send. */}
   }
  }
- return {request,flush};
+ // Cancel before breaking the relationship. A later reconnect must not revive
+ // scheduled sends or consent, even when both devices still have the same keys.
+ function detach(room){
+  if(!room)return;
+  sql.exec('BEGIN IMMEDIATE');
+  try{
+   sql.prepare('DELETE FROM pendingDelivery WHERE room=?').run(room);
+   storage.clear(room);
+   sql.exec('COMMIT');
+  }catch(error){sql.exec('ROLLBACK');throw error;}
+ }
+ return {request,flush,detach};
 }
