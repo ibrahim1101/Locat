@@ -38,7 +38,7 @@ export function roomArchive(account:string,device:string,room:string){
      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
      for(const e of batch)tx.objectStore('events').put({room_id:room,event_id:e.getId(),sender:e.getSender(),origin_server_ts:e.getTs(),type:'m.room.encrypted',content:e.getWireContent()});
     });
-    for(const e of batch)stored.set(e.getId()!,e);
+    for(const e of batch)stored.set(e.getId()!,new MatrixEvent({room_id:room,event_id:e.getId(),sender:e.getSender(),origin_server_ts:e.getTs(),type:'m.room.encrypted',content:e.getWireContent()}));
     await accountRequest('/api/room-storage',account,{op:'ack',room,ids:batch.map(e=>e.getId())});
     for(const e of batch)done.add(e.getId()!);
    }catch{failedUntil=Date.now()+30000;}finally{busy=false;}
