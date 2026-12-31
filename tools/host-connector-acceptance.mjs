@@ -17,6 +17,11 @@ if(process.platform!=='linux')throw new Error('Host connector Docker acceptance 
 const dir=await mkdtemp(join(tmpdir(),'locat-host-acceptance-'));let child;
 try{
  const reservation=createServer();await new Promise(resolve=>reservation.listen(0,'127.0.0.1',resolve));const port=reservation.address().port;await new Promise(resolve=>reservation.close(resolve));
+ // Secrets and private connector configuration must never be written inside the repository.
+ await assert.rejects(
+  prepareHostConnector(join(cwd,'synthetic-connector-must-not-be-created'),'https://connector.locat.invalid','af719e87-188a-41b3-8a09-462ab627bd8c',{port}),
+  /outside the source repository/
+ );
  const prepared=await prepareHostConnector(join(dir,'prepared'),'https://connector.locat.invalid','af719e87-188a-41b3-8a09-462ab627bd8c',{port});
  // Synthetic, unprivileged container reads only this non-secret configuration, never real credentials.
  await chmod(prepared.directory,0o755);await chmod(prepared.configFile,0o444);
