@@ -87,3 +87,34 @@ test('schema v1 upgrades preserve accounts and reject unknown future versions', 
     finally { snapshot.close(); }
   } finally { db.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('schema v27 retains conversation preferences through reopen and SQLite backup', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'locat-retention-v27-'));
+  const file = join(dir, 'app.sqlite');
+  let db;
+  let restored;
+  try {
+    db = openDatabase(file);
+    const probe = new DatabaseSync(file, { readOnly: true });
+    try { assert.equal(probe.prepare('PRAGMA user_version').get().user_version, 27); }
+    finally { probe.close(); }
+    db.addUser({ id: 'a', username: 'alice', displayName: 'Alice', salt: 'salt', hash: 'hash' });
+    db.addUser({ id: 'b', username: 'bob', displayName: 'Bob', salt: 'salt', hash: 'hash' });
+    db.conversationRetention.set('a', 'b', 'server_encrypted');
+    db.conversationRetention.set('b', 'a', 'device_only');
+    db.close(); db = null;
+    db = openDatabase(file);
+    assert.deepEqual(db.conversationRetention.get('a', 'b').map(row => [row.userId, row.mode]),
+      [['a', 'server_encrypted'], ['b', 'device_only']]);
+    const target = join(dir, 'backup.sqlite');
+    await db.backupTo(target);
+    restored = openDatabase(target);
+    assert.deepEqual(restored.conversationRetention.get('a', 'b').map(row => row.mode),
+      ['server_encrypted', 'device_only']);
+    assert.throws(() => restored.conversationRetention.set('a', 'missing', 'server_encrypted'));
+  } finally {
+    restored?.close();
+    db?.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
