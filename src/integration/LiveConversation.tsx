@@ -1,3 +1,5 @@
+import {exportMessages} from "./chatExport";
+import {download as saveLocal} from "./localExport";
 import {StoragePanel} from './StoragePanel';
 import {PersonalSettings} from './Personal';
 import {usePersonal} from './usePersonal';
@@ -35,6 +37,8 @@ export function LiveConversation({peerId,onCall}:{peerId:string;onCall?:(request
  const personal=usePersonal(peerId).style;
  const style={...globalStyle,wall:personal.wall||globalStyle.wall};
  const [ttl,expire]=useState(0),[schedule,plan]=useState(false),[when,date]=useState('');
+ const [remote,setRemote]=useState<{id:string;due:number}[]>([]);
+ const [queueNotice,notice]=useState('');
  const [future,list]=useState<{id:string;due:number}[]>([]);
 
  const [views,limitViews]=useState(0),[fun,showFun]=useState(false);
@@ -167,6 +171,13 @@ export function LiveConversation({peerId,onCall}:{peerId:string;onCall?:(request
   const node=log.current;
   if(node&&!search.trim()&&(follow.current||lastMessage?.mine))node.scrollTop=node.scrollHeight;
  },[lastMessage?.id,lastMessage?.mine,search]);
+ useEffect(()=>{
+  const room=state.roomId;
+  if(!schedule||!room||isGroup||!handle||handle.closed)return;
+  let active=true;
+  void handle.conversations().serverQueue(room).then(rows=>{if(active){setRemote(rows);notice('');}}).catch(()=>{if(active){setRemote([]);notice('Server scheduling unavailable. Check the host and device session.');}});
+  return ()=>{active=false;};
+ },[schedule,state.roomId,isGroup,handle]);
  if(owner?.restoring)return <p role="status" className="p-4">Reopening messages…</p>;
  if(!handle||handle.closed)return <div className="space-y-4 p-6"><Button onClick={()=>navigate('/messages')}>Back to contacts</Button><StateView kind="locked" title="Start messaging in Settings" body="Bind and verify this browser, then choose Keep messaging active. Reopening retains its stored crypto keys."/><Button onClick={()=>navigate('/settings')}>Messaging device setup</Button></div>;
  const disabled=cannot('This option is not integrated with encrypted conversations.');
@@ -181,7 +192,9 @@ export function LiveConversation({peerId,onCall}:{peerId:string;onCall?:(request
  await session.send(envelope);setDraft({text:''});setReplyQuote(null);limitViews(0);}
  catch(e){setError(e instanceof Error?e.message:'Send failed');}finally{setSaving(false);}return;
  }lastAttempt.current=draft.text;if(canQueue){setSaving(true);try{await handle.conversations().enqueue(body,peerId,state.roomId!);setDraft({text:''});setReplyQuote(null);setReload(v=>v+1);}catch{setError('Queue unavailable or full (maximum 32). Draft retained.');}finally{setSaving(false);}return;}try{if(isGroup)await handle.conversations().sendGroupText(groupRoomId,body);else await handle.conversations().send(body);setDraft({text:''});setReplyQuote(null);}catch(reason){setError(reason instanceof Error?reason.message:'Send not confirmed.');}}
- function exportDecrypted(){const payload={exportedAt:new Date().toISOString(),roomId:state.roomId??null,peer:state.peer?.matrixUserId??null,messages:state.messages.filter(m=>!m.failed).map(m=>({id:m.id,mine:m.mine,text:covered.test(m.text??'')?'[Private message]':m.text??'',createdAt:m.createdAt}))};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`locat-chat-${peerId.slice(0,8)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+ function exportDecrypted(){const payload={exportedAt:new Date().toISOString(),roomId:state.roomId??null,peer:state.peer?.matrixUserId??null,messages:exportMessages(state.messages,disappearMs)};
+  saveLocal(JSON.stringify(payload,null,2),`locat-chat-${peerId.slice(0,8)}.json`,'application/json');
+ }
  const activeMessages=disappearMs>0?state.messages.filter(m=>nowMs-m.createdAt<disappearMs):state.messages;
  const unexpired=activeMessages.filter(m=>!m.attachment?.expires||m.attachment.expires>nowMs);
  const baseMessages=filesOnly?unexpired.filter(m=>m.attachment):unexpired;
@@ -224,13 +237,31 @@ export function LiveConversation({peerId,onCall}:{peerId:string;onCall?:(request
  <Button size="sm" disabled={!ready} onClick={()=>{running.current='';setReload(v=>v+1);}}>Retry</Button>
  <Button size="sm" disabled={state.busy} onClick={()=>{void handle.conversations().discardQueued(queue[0]).then(()=>setReload(v=>v+1)).catch(()=>setError('Could not remove queued message.'));}}>Cancel first</Button></div>}
 <Sheet open={schedule} onClose={()=>plan(false)} title="Schedule text" size="sm">
- <div className="space-y-3"><p className="text-sm">Sends when this chat is open and connected at or after the chosen time. Times are local to this phone.</p>
+ <div className="space-y-3"><p className="text-sm">Choose a local time. On-device drafts send when this chat is open and connected.</p>
  <input type="datetime-local" aria-label="Send at" className="premium-select w-full" value={when} onChange={e=>date(e.target.value)}/>
- <Button block disabled={!ready||saving||!draft.text.trim()||!!replyQuote||!(Date.parse(when)>nowMs)} onClick={async()=>{
+ <Button block disabled={!ready||saving||!!views||!draft.text.trim()||!!replyQuote||!(Date.parse(when)>nowMs)} onClick={async()=>{
  const due=Date.parse(when);if(!(due>Date.now())||!state.roomId||!peerId)return;
  setSaving(true);try{await handle.conversations().enqueue(draft.text,peerId,state.roomId,due);setDraft({text:''});setReload(x=>x+1);plan(false);date('');}
  catch{setError('Schedule unavailable. Draft kept.');plan(false);}finally{setSaving(false);}
- }}>Schedule draft</Button>
+ }}>Keep draft on this device</Button>
+ {!isGroup&&state.roomId&&<>
+ <p className="text-xs text-ink-3">The built-in server can send while this app is closed. Schedule up to 7 days ahead. In temporary chats the delivery window starts now, including time spent waiting. The host must run. Changes to devices, permissions or storage policy can cancel delivery. No view limits or replies.</p>
+ <Button block variant="secondary" disabled={!ready||saving||!!views||!draft.text.trim()||!!replyQuote||!(Date.parse(when)>nowMs+5000)} onClick={async()=>{
+  const room=state.roomId;if(!room)return;
+  setSaving(true);
+  try{
+   setRemote(await handle.conversations().serverQueue(room,{text:draft.text,due:Date.parse(when)}));
+   setDraft({text:''});date('');notice('Encrypted message scheduled.');
+  }catch(e){notice((e instanceof Error?e.message:'No confirmation.')+' Reopen the schedule to check before retrying.');}
+  finally{setSaving(false);}
+ }}>Schedule on server</Button>
+ {queueNotice&&<p role="status" className="text-sm">{queueNotice}</p>}
+ {remote.map(row=><Button key={row.id} block disabled={saving} onClick={async()=>{
+  if(!state.roomId)return;setSaving(true);
+  try{setRemote(await handle.conversations().serverQueue(state.roomId,{cancel:row.id}));notice('Cancelled.');}
+  catch{notice('Could not cancel. Check whether it already sent.');}finally{setSaving(false);}
+ }}>Cancel server send · {new Date(row.due).toLocaleString()}</Button>)}
+ </>}
  {future.map(row=><Button key={row.id} block onClick={()=>void handle.conversations().discardQueued(row.id).then(()=>setReload(x=>x+1)).catch(()=>setError('Could not cancel'))}>Cancel · {new Date(row.due).toLocaleString()}</Button>)}</div></Sheet>
  {!!future.length&&<Button size="sm" onClick={()=>plan(true)}>Scheduled · {future.length}</Button>}
  {!!ttl&&<Button size="sm" onClick={()=>expire(0)}>Next file expires in {ttl/60} min · Cancel</Button>}

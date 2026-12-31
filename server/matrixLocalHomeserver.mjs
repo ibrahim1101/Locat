@@ -1,3 +1,4 @@
+import {scheduledDelivery} from './scheduledDelivery.mjs';
 import {roomStorage} from './roomStorage.mjs';
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
@@ -200,7 +201,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
     return ev;
   }
 
-  function insertEvent({ roomId, sender, type, stateKey = null, content, txnId = null }) {
+  function insertEvent({ roomId, sender, type, stateKey = null, content, txnId = null, deliveryId = null, deliveryExpiry = null }) {
     const now = Date.now();
     const eventId = "$" + randomBytes(16).toString("hex");
     const unsigned = txnId ? JSON.stringify({ transaction_id: txnId }) : null;
@@ -211,6 +212,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
     sql.exec('BEGIN IMMEDIATE');
     try{
     if(type==='m.room.encrypted')storage.record(roomId,eventId,now);
+    if(deliveryId && deliveryExpiry!==null)sql.prepare('UPDATE storageExpiry SET until=min(until,?) WHERE event=? AND private=1').run(deliveryExpiry,eventId);
     sql.prepare(
       "INSERT INTO mx_events (seq, eventId, roomId, sender, type, stateKey, content, unsigned, txnId, originServerTs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).run(nextSyncSeq(), eventId, roomId, sender, type, stateKey, JSON.stringify(content), unsigned, txnId, now);
@@ -221,6 +223,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
         "INSERT INTO mx_room_members (roomId, userId, membership) VALUES (?, ?, ?) ON CONFLICT(roomId, userId) DO UPDATE SET membership = excluded.membership"
       ).run(roomId, stateKey, membership);
     }
+    if(deliveryId)sql.prepare('DELETE FROM pendingDelivery WHERE id=?').run(deliveryId);
     sql.exec('COMMIT');
     }catch(e){sql.exec('ROLLBACK');throw e;}
     notifyWaiters();
@@ -745,7 +748,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
   const origin = `http://127.0.0.1:${address.port}`;
 
   return {
-    origin,storage,
+    origin,storage,delivery:scheduledDelivery(sql,storage,insertEvent),
     serverName,
     serviceToken,
     close() {

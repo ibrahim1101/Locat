@@ -151,7 +151,13 @@ const deviceSources=deviceMedia(sessionUser,json,db);
 const sessionSecurity=createSessionSecurityHandler({db,sessionUser,sessionToken:cookie,body,json,scrypt,serialized});
 const phoneAlerts=process.env.LOCAT_EMBEDDED_PHONE==='1'&&host==='127.0.0.1'?createPhoneAlerts(db,()=>process.stdout.write('LOCAT_MESSAGE\n')):null;
 const together=togetherSessions(db);
-const matrixGateway = createMatrixGateway({localMedia:!!localMatrix,phoneAlerts,provider:matrix,store:db.matrixBindings,conversations:db.matrixConversations,sessionUser,sessionToken:cookie,deviceActor:(req,userId,session)=>{const actor=verifyLinkProof(userId,session,req.headers['x-locat-device-proof']);db.link.owned(userId,actor);return actor;},body,json});
+const deliveryTimer=localMatrix?setInterval(()=>{
+ try{localMatrix.delivery.flush(db.scheduledAccess,(account,room,id)=>phoneAlerts?.sent(account,room,id));}
+ catch{console.warn('Scheduled delivery temporarily unavailable');}
+},5000):null;
+deliveryTimer?.unref();
+const schedule=localMatrix?(account,actor,binding,input)=>localMatrix.delivery.request(account,actor,binding,input,db.scheduledAccess):undefined;
+const matrixGateway = createMatrixGateway({schedule,localMedia:!!localMatrix,phoneAlerts,provider:matrix,store:db.matrixBindings,conversations:db.matrixConversations,sessionUser,sessionToken:cookie,deviceActor:(req,userId,session)=>{const actor=verifyLinkProof(userId,session,req.headers['x-locat-device-proof']);db.link.owned(userId,actor);return actor;},body,json});
 const matrixBinding = createMatrixBindingHandler({phoneAlerts,store:db.matrixBindings,provider:matrix,provisioner:matrixProvisioner,conversations:db.matrixConversations,body,json,audit:db.audit});
 const linkHandler = createLinkHandler({store:db.link,sessionUser,sessionToken:cookie,body,json,audit:db.audit,connectivity,matrixBinding});
 const privateHandler = createPrivateHandler({store:db.privateStore,sessionUser,sessionToken:cookie,body,json});
@@ -1030,7 +1036,7 @@ matrixCleanup?.start();
 let shuttingDown=false;
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
   if(shuttingDown)return;shuttingDown=true;mediaWatcher.stop();lanDiscovery.stop();const stopping=Promise.allSettled([matrixCleanup?.stop()??Promise.resolve(),cinemaHls.shutdown()]);
-  homeRealtime?.close();homeServer?.close();lanHttpsRealtime?.close();lanHttpsServer?.close();localMatrix?.close();deviceSources.close();realtime.close();
+  homeRealtime?.close();homeServer?.close();lanHttpsRealtime?.close();lanHttpsServer?.close();clearInterval(deliveryTimer);localMatrix?.close();deviceSources.close();realtime.close();
   server.close(() => {void stopping.finally(()=>{db.close();process.exit(0);});});
   server.closeIdleConnections();
 });

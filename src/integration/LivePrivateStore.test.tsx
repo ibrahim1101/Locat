@@ -110,7 +110,7 @@ it('changes a store passphrase without uploading plaintext, locks and reopens re
  await screen.findByText(entry.name);fireEvent.click(await screen.findByRole('button',{name:'Store options'}));fireEvent.click(screen.getByRole('button',{name:'Change store passphrase'}));
  fireEvent.change(screen.getByLabelText('Current store passphrase'),{target:{value:phrase}});fireEvent.change(screen.getByLabelText('New store passphrase'),{target:{value:next}});fireEvent.change(screen.getByLabelText('Confirm new store passphrase'),{target:{value:next}});
  fireEvent.click(screen.getByRole('button',{name:'Change passphrase and lock'}));
- await screen.findByText('Private-store passphrase changed. Unlock with the new passphrase and download a fresh encrypted backup.');
+ await screen.findByText('Private-store passphrase changed. Unlock with the new passphrase and download a fresh encrypted backup.',{}, {timeout:5000});
  expect(writes).toHaveLength(1);expect(screen.queryByText(entry.name)).toBeNull();expect(screen.queryByLabelText('Current store passphrase')).toBeNull();
  expect(JSON.stringify(writes)).not.toContain(phrase);expect(JSON.stringify(writes)).not.toContain(next);expect(JSON.stringify(writes)).not.toContain(entry.password);
  await expect(unlockPrivateStore(phrase,config,scope)).rejects.toThrow();

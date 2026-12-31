@@ -1,0 +1,33 @@
+import 'fake-indexeddb/auto';
+import {webcrypto} from 'node:crypto';
+import {fireEvent,render,screen} from '@testing-library/react';
+import {MemoryRouter} from 'react-router';
+import {afterEach,expect,it,vi} from 'vitest';
+import PrivateSpaces from './PrivateSpaces';
+import {spaceStore} from './spaceStore';
+
+vi.mock('../app/session',()=>({useSession:()=>({user:{id:'space-test'}})}));
+afterEach(()=>{vi.unstubAllGlobals();});
+it('locks on hide, stages a picker result, encrypts after unlock and isolates slots',async()=>{
+ vi.stubGlobal('crypto',webcrypto);
+ vi.stubGlobal('isSecureContext',true);
+ const {container}=render(<MemoryRouter><PrivateSpaces/></MemoryRouter>);
+ const fill=async(label:string)=>fireEvent.change(await screen.findByLabelText(label),{target:{value:'safely separate test phrase'}});
+ await fill('Space passphrase');
+ await fill('Repeat to create');
+ fireEvent.click(screen.getByText('Create space'));
+ await screen.findByText('Lock now',{}, {timeout:5000});
+ const input=container.querySelector('input[type=file]')!;
+ fireEvent(window,new Event('pagehide'));
+ const file=Object.assign(new File(['text'],'confidential.txt'),{arrayBuffer:async()=>new TextEncoder().encode('text').buffer});
+ fireEvent.change(input,{target:{files:[file]}});
+ await fill('Space passphrase');
+ fireEvent.click(screen.getByText('Unlock and import file'));
+ await screen.findByText('confidential.txt',{}, {timeout:5000});
+ const row=await spaceStore(JSON.stringify(['locat.space.v1','space-test',1]));
+ expect(row?.backup.objects).toHaveLength(1);
+ expect(JSON.stringify(row)).not.toContain('confidential.txt');
+ fireEvent.click(screen.getByText('Space 2'));
+ await screen.findByText('Create space');
+ expect(screen.queryByText('confidential.txt')).toBeNull();
+},15000);

@@ -1,3 +1,4 @@
+import {NearbyDrop} from "./NearbyDrop";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, HardDrive, Network, Power, QrCode, Radio, RefreshCw, Server, Wifi, WifiOff } from "lucide-react";
 import { encodeQrMatrix } from "@/lib/qrCode";
@@ -85,6 +86,7 @@ export function LiveOfflineLan() {
     >
       <div className="mx-auto max-w-5xl space-y-6">
         {notice && <Banner tone="info" icon={CheckCircle2} title={notice} />}
+        <NearbyDrop />
 
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-2xl p-4 surface-card">

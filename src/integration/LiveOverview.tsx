@@ -167,6 +167,7 @@ export function LiveOverview({ kind }: { kind: "home" | "search" | "modules" }) 
     const setupLinks = [
       { to: "/profile", name: "Profile", subtitle: user ? `@${user.username}` : "Account profile", icon: ShieldCheck },
       { to: "/settings", name: "Settings", subtitle: "Theme, messaging, 2FA, passkeys & lock", icon: Layers },
+      { to: "/spaces", name: "Private Spaces", subtitle: "Separate encrypted file stores on this device", icon: ShieldCheck },
       { to: "/devices", name: "Devices & Pairing", subtitle: "Manage linked devices", icon: Smartphone },
       { to: "/offline", name: "Offline, LAN & QR", subtitle: "Local discovery, QR join & Wake-on-LAN", icon: Wifi },
       ...(user?.isAdmin ? [{ to: "/admin", name: "Server Admin", subtitle: "Users, libraries & invitations", icon: Server }] : []),

@@ -8,7 +8,7 @@ import {recoveryRoute,validateRecoveryRequest,recoveryAccountTypes,recoveryAccou
 import {createRateLimiter} from './rateLimit.mjs';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 /** Deliberately limited to crypto/session bootstrap. Conversation sending and media are gated. */
-export function createMatrixGateway({localMedia=false,phoneAlerts,provider,store,conversations,sessionUser,sessionToken,deviceActor,body,json}){
+export function createMatrixGateway({localMedia=false,schedule,phoneAlerts,provider,store,conversations,sessionUser,sessionToken,deviceActor,body,json}){
  const limit=createRateLimiter(240),active=new Map(),identityWrites=new Set();
  return async(req,res,url,origin)=>{
   if(!url.pathname.startsWith('/_matrix/'))return false;
@@ -20,6 +20,15 @@ export function createMatrixGateway({localMedia=false,phoneAlerts,provider,store
   const token=/^Bearer ([A-Za-z0-9._~+/=-]{16,8192})$/.exec(req.headers.authorization??'')?.[1];if(!token)fail(401,'Matrix bearer session required');
   const actor=deviceActor(req,user.id,session),binding=store.authorize(user.id,actor,matrixTokenHash(session),token);
   const path=url.pathname;
+  if(path==='/_matrix/locat/schedule'&&req.method==='POST'){
+   if(!schedule)fail(409,'Server scheduling requires the built-in Locat server');
+   if(limit(user.id))fail(429,'Scheduling rate limit exceeded');
+   const input=await body(req,98304);
+   if(sessionUser(req)?.id!==user.id||deviceActor(req,user.id,session)!==actor)fail(401,'Session changed');
+   const current=store.authorize(user.id,actor,matrixTokenHash(session),token);
+   if(typeof input?.room!=='string'||!conversations?.permits(user.id,input.room))fail(403,'Conversation unavailable');
+   json(res,200,schedule(user.id,actor,current,input));return true;
+  }
   if(path==='/_matrix/media/v3/upload'&&req.method==='POST'){
    const retryAfter=limit(user.id);if(retryAfter)throw Object.assign(new Error('Matrix bootstrap rate limit exceeded'),{status:429,retryAfter});
    const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>10*1024*1024)fail(413,'Encrypted media exceeds 10 MiB limit');chunks.push(chunk);}

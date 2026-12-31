@@ -1,3 +1,4 @@
+import {NearbyDrop} from "@/integration/NearbyDrop";
 import { CloudOff, HardDrive, Inbox, Network, RefreshCw, Router, ShieldAlert, Wifi, Radar } from "lucide-react";
 import { useSession } from "@/app/session";
 import { Screen } from "@/layouts/Screen";
@@ -14,6 +15,7 @@ export default function Offline() {
   return (
     <Screen title="Offline & LAN" subtitle="How this device reaches Locat" testId="offline-screen">
       <div className="mx-auto max-w-3xl">
+        <NearbyDrop />
         <div className="mb-6 grid gap-2 sm:grid-cols-3">{modes.map((m) => (
           <div key={m.id} className={cn("rounded-2xl p-4 hairline", m.on ? "bg-ember/10 shadow-[inset_0_0_0_1.5px_rgb(var(--ember))]" : "bg-s1")} data-testid={`mode-${m.id}`}>
             <m.icon className={cn("size-5", m.on ? "text-ember" : "text-ink-3")} /><p className="mt-3 text-sm font-bold">{m.t}</p><p className="mt-1 text-xs text-ink-3">{m.d}</p>{m.on && <Badge tone="ember" className="mt-3">Current</Badge>}

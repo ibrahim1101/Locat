@@ -1,3 +1,4 @@
+import {download as saveLocal} from "./localExport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Headphones, Play, Plus, RotateCcw, SlidersHorizontal, Square, Trash2, Upload, Volume2 } from "lucide-react";
 import { Screen } from "@/layouts/Screen";
@@ -238,19 +239,12 @@ export function LiveEqualizerStudio() {
   const exportApoConfig = () => {
     const pairs = freqs.map((f, i) => `${f} ${(gains[i] ?? 0).toFixed(1)}`).join("; ");
     const content = `# Exported from Locat Equalizer Studio\n# Drop into C:\\Program Files\\EqualizerAPO\\config\\config.txt for system-wide Windows EQ\nPreamp: ${preampDb.toFixed(1)} dB\nGraphicEQ: ${pairs}\n`;
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `locat-eq-${gear.toLowerCase()}.txt`; a.click();
-    URL.revokeObjectURL(url);
-    setNotice("Exported Equalizer APO config (.txt) for system-wide Windows tuning.");
+    saveLocal(content,`locat-eq-${gear.toLowerCase()}.txt`,'text/plain;charset=utf-8');
+    setNotice("Equalizer APO configuration prepared.");
   };
 
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify({ name: profileName || "Locat EQ Export", gear, bandCount, gains, preampDb, bassDb, trebleDb, balance, loudness }, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = "locat-eq-profile.json"; a.click();
-    URL.revokeObjectURL(url);
+    saveLocal(JSON.stringify({ name: profileName || "Locat EQ Export", gear, bandCount, gains, preampDb, bassDb, trebleDb, balance, loudness }, null, 2),"locat-eq-profile.json","application/json");
   };
 
   return (

@@ -1,3 +1,4 @@
+import {download as saveLocal} from "./localExport";
 import {StoragePanel} from './StoragePanel';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
@@ -290,13 +291,7 @@ export function LiveAdminConsole() {
   };
 
   const exportAuditJson = () => {
-    const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `locat-audit-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveLocal(JSON.stringify(events,null,2),`locat-audit-${new Date().toISOString().slice(0,10)}.json`,'application/json');
   };
 
   const minLen = settings?.minPasswordLength ?? 8;

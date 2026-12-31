@@ -107,8 +107,23 @@ export async function runMatrixHttpsAcceptance({dir,upstream,registration,quiet,
   for(const peer of [alice,bob]){peer.client.getCrypto().globalBlacklistUnverifiedDevices=true;peer.network.conversations=true;for(const control of peer.network.pending)control.abort();}
   await until(()=>alice.client.getRoom(conversation.roomId)?.getMyMembership()==='join'&&bob.client.getRoom(conversation.roomId)?.getMyMembership()==='join','production HTTPS conversation sync',60000);
   const messageMarker='LOCAT_SYNTHETIC_HTTPS_'+randomBytes(16).toString('hex');
-  const conversationController=createMatrixConversationSession(alice.client,accountId=>json('/api/link/matrix/peer?'+new URLSearchParams({accountId}),alice.auth),accountId=>json('/api/link/matrix/conversation',{...alice.auth,method:'POST',data:{accountId,accessToken:alice.issued.accessToken}}),async()=>{});conversations.push(conversationController);await conversationController.open(bob.user.id);
+  let scheduledEnvelope;
+  const inspectSchedule=async(path,init)=>{
+    assert.equal(path,'/_matrix/locat/schedule');
+    assert.ok(!init.body.includes(messageMarker),'scheduled drafts must be pre-encrypted');
+    scheduledEnvelope=JSON.parse(init.body);
+    assert.equal(scheduledEnvelope.wire.algorithm,'m.megolm.v1.aes-sha2');
+    assert.equal(scheduledEnvelope.wire.device_id,alice.issued.deviceId);
+    assert.ok(scheduledEnvelope.wire.ciphertext);
+    return Response.json({rows:[{id:'pending',due:scheduledEnvelope.due}]});
+  };
+  const conversationController=createMatrixConversationSession(alice.client,accountId=>json('/api/link/matrix/peer?'+new URLSearchParams({accountId}),alice.auth),accountId=>json('/api/link/matrix/conversation',{...alice.auth,method:'POST',data:{accountId,accessToken:alice.issued.accessToken}}),async()=>{},undefined,undefined,inspectSchedule);conversations.push(conversationController);await conversationController.open(bob.user.id);
   const receivingController=createMatrixConversationSession(bob.client,accountId=>json('/api/link/matrix/peer?'+new URLSearchParams({accountId}),bob.auth),accountId=>json('/api/link/matrix/conversation',{...bob.auth,method:'POST',data:{accountId,accessToken:bob.issued.accessToken}}),async()=>{});conversations.push(receivingController);let receivingState;receivingController.subscribe(value=>{receivingState=value;});await receivingController.open(alice.user.id);
+  const due=Date.now()+60000;
+  const scheduledRows=await conversationController.serverQueue(conversation.roomId,{text:messageMarker+'_FUTURE',due});
+  assert.equal(scheduledRows[0].due,due);
+  assert.equal(scheduledEnvelope.room,conversation.roomId);
+  assert.equal(alice.network.roomWrites.length,0,'scheduling must not publish an immediate event');
   alice.network.dropRoomAckOnce=true;let sent;try{sent=await conversationController.send(messageMarker);}catch{sent=await conversationController.send(messageMarker);}const encryptedMessage={event_id:sent.eventId};
   await until(async()=>{const event=bob.client.getRoom(conversation.roomId)?.findEventById(encryptedMessage.event_id);if(!event)return false;await bob.client.decryptEventIfNeeded(event);return event.getContent().body===messageMarker;},'production HTTPS SDK message encryption and recipient decryption',60000);
   assert.equal(alice.network.dropRoomAckOnce,false);assert.equal(new Set(alice.network.roomWrites.map(write=>write.path)).size,1,'Retry must reuse the same transaction');assert.equal(new Set(alice.network.roomWrites.map(write=>write.body)).size,1,'Retry must reuse the same ciphertext');assert.equal(bob.client.getRoom(conversation.roomId).getLiveTimeline().getEvents().filter(event=>event.getContent().body===messageMarker).length,1,'Lost acknowledgement retry must yield one message');assert.ok(alice.network.encryptedWrites.length>0);assert.ok(!JSON.stringify(alice.network.encryptedWrites).includes(messageMarker));

@@ -1,3 +1,4 @@
+import {download} from "./localExport";
 import {AlternateVault} from './AlternateVault';
 import {shortcutAvailable,shortcut,deviceKey} from './storeShortcut';
 import {requestBiometricUnlock,recentUnlock,isModuleBiometricEnabled} from './biometricLock';
@@ -100,7 +101,6 @@ function ScopedPrivateStore({kind}:{kind:PrivateModule}){
   if(version!==generation.current)return;
   lock();setStatus(old=>old?{...old,config:rotated.config}:old);setNotice('Master data key rotated and all entries re-encrypted. Unlock and download a fresh encrypted backup.');
  }
- function download(bytes:Uint8Array<ArrayBuffer>|string,name:string,type:string){const url=URL.createObjectURL(new Blob([bytes],{type}));const anchor=document.createElement('a');anchor.href=url;anchor.download=name.replace(/[\\/]/g,'_');anchor.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
  if(!user)return <Screen title={kind==='vault'?'Vault':'Secrets'} subtitle="Encrypted private storage"><StateView kind="offline" title="A signed-in account is required" body="Local device mode does not authorize server storage."/></Screen>;
  const title=kind==='vault'?'Vault':'Secrets';const used=records.reduce((sum,row)=>sum+row.bytes,0);
  const visible=records.filter(row=>(!walletOnly||row.entry.kind==='credential'&&parseWalletRecord(row.entry.note))&&(!folder||row.entry.folder===folder)&&[row.entry.name,row.entry.folder,...(row.entry.kind==='credential'?[row.entry.username,row.entry.url,row.entry.note]:[])].join(' ').toLowerCase().includes(query.toLowerCase()));

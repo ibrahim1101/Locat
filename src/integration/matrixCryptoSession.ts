@@ -1,3 +1,4 @@
+import {countMatches} from './sessionSearch';
 import {chatPrefs} from './chatPreferences';
 import {contactTrust} from './matrixTrust';
 import {createMatrixIdentityRecovery} from './matrixIdentityRecovery';
@@ -47,7 +48,7 @@ export async function openMatrixCryptoSession(binding:MatrixSessionBinding,signa
  async function runCrypto<T>(operation:()=>Promise<T>){if(closed)throw new Error('Messaging device closed');const task=Promise.resolve().then(()=>{if(closed)throw new Error('Messaging device closed');return operation();});pendingCrypto.add(task);try{return await task;}finally{pendingCrypto.delete(task);}}
  const held=new Promise<void>(resolve=>{release=resolve;});
  type Result={accountId:string;userId:string;deviceId:string;publicKeys:{ed25519:string;curve25519:string};readonly closed:boolean;bind():Promise<void>;revoke():Promise<void>;exportHistory(passphrase:string):Promise<string>;importHistory(encrypted:string,passphrase:string):Promise<number>;recoverIdentity(mode:'prepare'|'restore',key:string):Promise<void>;startInbox(force?:boolean):Promise<void>;syncStatus():string;phoneAlerts(enabled:boolean):Promise<void>;chatActivity(input:{roomId:string;typing:boolean;read:string[];delivered:string[]}):Promise<{typing:boolean;online:boolean;read:string[];delivered:string[]}>;
- activity(roomId:string,incoming?:boolean):number;listInbox():Promise<{direct:{peerId:string;roomId:string}[];groups:{roomId:string;name:string;memberCount:number}[]}>;listGroups():Promise<{roomId:string;name:string;memberCount:number}[]>;createGroup(name:string,memberIds:string[]):Promise<{roomId:string;name:string}>;verification():MatrixVerificationSession;conversations():MatrixConversationSession;close():Promise<void>};
+ countMatches?(roomId:string,q:string,since:number):number;activity(roomId:string,incoming?:boolean):number;listInbox():Promise<{direct:{peerId:string;roomId:string}[];groups:{roomId:string;name:string;memberCount:number}[]}>;listGroups():Promise<{roomId:string;name:string;memberCount:number}[]>;createGroup(name:string,memberIds:string[]):Promise<{roomId:string;name:string}>;verification():MatrixVerificationSession;conversations():MatrixConversationSession;close():Promise<void>};
  let ready:(result:Result)=>void=()=>{},failed:(error:unknown)=>void=()=>{};
  const initialized=new Promise<Result>((resolve,reject)=>{ready=resolve;failed=reject;});
  const cancel=()=>{closed=true;window.removeEventListener('online',recoverSync);lifecycle.abort();release();};signal?.addEventListener('abort',cancel,{once:true});
@@ -92,6 +93,11 @@ export async function openMatrixCryptoSession(binding:MatrixSessionBinding,signa
    async chatActivity(input){
     if(closed||!bound)throw Error('Messaging inactive');
     return link.request('matrix/activity',input);
+   },
+   countMatches(roomId,q,since){
+    const room=client?.getRoom(roomId);
+    if(closed||!bound||room?.getMyMembership()!=='join')return 0;
+    return countMatches(room.getLiveTimeline().getEvents(),q,since);
    },
    activity(roomId,incoming=false){
     const room=client?.getRoom(roomId);

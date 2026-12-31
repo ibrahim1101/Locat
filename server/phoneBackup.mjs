@@ -18,6 +18,7 @@ function sanitize(file,matrix){
   if(db.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('Damaged database');
   if(matrix){
     db.exec('DELETE FROM mx_tokens');
+    if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='pendingDelivery'").get())db.exec('DELETE FROM pendingDelivery');
     if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='storageExpiry'").get()){
       db.exec('DELETE FROM mx_events WHERE eventId IN (SELECT event FROM storageExpiry WHERE private=1 OR until<=unixepoch()*1000);DELETE FROM storageWaiting;DELETE FROM storageExpiry WHERE private=1 OR until<=unixepoch()*1000;DELETE FROM mx_media WHERE expires IS NOT NULL;VACUUM');
     }

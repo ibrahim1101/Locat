@@ -135,6 +135,75 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+    private final ActivityResultLauncher<String[]> nearbyFile = registerForActivityResult(
+        new ActivityResultContracts.OpenDocument(), uri -> {
+            if(uri==null || !"content".equals(uri.getScheme()) || this.emergency || !homePage())return;
+            try {
+                String type=getContentResolver().getType(uri);
+                Intent share=new Intent(Intent.ACTION_SEND).setType(type==null?"*/*":type);
+                share.putExtra(Intent.EXTRA_STREAM,uri);
+                share.setClipData(android.content.ClipData.newUri(getContentResolver(),"Locat",uri));
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(share,"Choose Quick Share or Bluetooth"));
+            } catch(Exception e){fileNotice("Sharing unavailable");}
+        });
+
+    private void fileNotice(String message){
+        android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
+    }
+    private final java.util.concurrent.ExecutorService exportWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private String exportId;
+    private int exportSize;
+    private final ActivityResultLauncher<String> saveFile=registerForActivityResult(
+        new ActivityResultContracts.CreateDocument("application/octet-stream"), uri->{
+            String id=exportId;
+            if(id==null)return;
+            if(uri==null || !"content".equals(uri.getScheme()) || this.emergency || !homePage()){
+                endExport(id,null);return;
+            }
+            exportWorker.execute(()->{
+                try {
+                    java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt");
+                    if(out==null)throw new java.io.IOException();
+                    runOnUiThread(()->writeExport(id,out,0));
+                }catch(Exception e){runOnUiThread(()->endExport(id,"Cannot open destination"));}
+            });
+        });
+    private void endExport(String id,String notice){
+        if(!id.equals(exportId))return;
+        exportId=null;
+        if(!isDestroyed() && !emergency && homePage()){
+            webView.evaluateJavascript("window['"+id+"']?.(-1)",null);
+            if(notice!=null)fileNotice(notice);
+        }
+    }
+    private void writeExport(String id,java.io.OutputStream out,int written){
+        if(isDestroyed() || emergency || !id.equals(exportId) || !homePage()){
+            try{out.close();}catch(Exception ignored){}
+            endExport(id,"Export interrupted");return;
+        }
+        webView.evaluateJavascript("window['"+id+"']?.("+(written/3*4)+")",result->{
+            final int size=exportSize;
+            exportWorker.execute(()->{
+                try {
+                    Object value=new org.json.JSONTokener(result).nextValue();
+                    if(!(value instanceof String) || ((String)value).length()>65536)throw new java.io.IOException();
+                    byte[] chunk=android.util.Base64.decode((String)value,0);
+                    if(chunk.length!=Math.min(49152,size-written))throw new java.io.IOException();
+                    out.write(chunk);
+                    int total=written+chunk.length;
+                    if(total==size){
+                        out.close();
+                        runOnUiThread(()->endExport(id,"Saved"));
+                    }else runOnUiThread(()->writeExport(id,out,total));
+                }catch(Exception e){
+                    try{out.close();}catch(Exception ignored){}
+                    runOnUiThread(()->endExport(id,"Export failed. Discard the incomplete file."));
+                }
+            });
+        });
+    }
+
     private boolean homePage() {
         String url = webView.getUrl();
         String saved = prefs != null ? prefs.getString(KEY_URL, "") : "";
@@ -507,6 +576,24 @@ public class MainActivity extends AppCompatActivity {
                 String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
                 if ("locat-action".equals(scheme)) {
                     String host = uri.getHost();
+                    if("nearby".equals(host) || "save".equals(host)){
+                        if(!request.isForMainFrame() || !request.hasGesture() || emergency || !homePage())return true;
+                        try{
+                            if("nearby".equals(host))nearbyFile.launch(new String[]{"*/*"});
+                            else if(exportId==null){
+                                String id=java.util.UUID.fromString(uri.getQueryParameter("id")).toString();
+                                int size=Integer.parseInt(uri.getQueryParameter("size"));
+                                if(size<0 || size>96*1024*1024)return true;
+                                String name=uri.getQueryParameter("name").replaceAll("[^a-zA-Z0-9 ._-]","_");
+                                exportSize=size;exportId=id;
+                                saveFile.launch(name);
+                            }
+                        }catch(Exception e){
+                            if("save".equals(host))exportId=null;
+                            fileNotice("File picker unavailable");
+                        }
+                        return true;
+                    }
                     if("pip".equals(host)){
                         if(request.isForMainFrame()&&request.hasGesture()&&!emergency&&isTrustedWebViewOrigin()){
                             try{
@@ -2195,6 +2282,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        exportWorker.shutdown();
         ++scanGeneration;
         cancelLoadTimeout();
         mainHandler.removeCallbacksAndMessages(null);

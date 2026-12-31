@@ -255,6 +255,18 @@ export function openDatabase(filename) {
     matrixRevocations,
     messagingIdentity:id=>sql.prepare('SELECT matrixUserId FROM matrixAccounts WHERE userId=?').get(id)?.matrixUserId,
     matrixManagedDevices,
+    scheduledAccess(account,actor,room){
+      const row=sql.prepare("SELECT lowId,highId FROM matrixConversations WHERE status='ready' AND roomId=? AND (lowId=? OR highId=?)").get(room,account,account);
+      if(!row)return null;
+      const peer=row.lowId===account?row.highId:row.lowId;
+      const active=sql.prepare(`SELECT b.matrixUserId,b.matrixDeviceId,b.publicKeys,b.linkDeviceId
+        FROM matrixBindings b JOIN linkDevices d ON b.linkDeviceId=d.id AND b.userId=d.userId
+        WHERE b.userId=? AND b.expiresAt>? AND d.revokedAt IS NULL ORDER BY b.matrixDeviceId`);
+      const own=active.all(account,Date.now()).find(d=>d.linkDeviceId===actor);
+      const others=active.all(peer,Date.now());
+      if(!own||!others.length||!matrixBindings.permitsMatrixPeer(account,others[0].matrixUserId))return null;
+      return {sender:own.matrixUserId,recipient:others[0].matrixUserId,own,others};
+    },
     matrixBindings,
     matrixConversations:matrixConversationStore(sql,matrixBindings),
     privateStore: privateStore(sql),

@@ -28,6 +28,7 @@ const Messages = lazy(() => import("./screens/messages/Messages"));
 const Cinema = lazy(() => import("./screens/cinema/Cinema"));
 const Music = lazy(() => import("./screens/music/Music"));
 const Photos = lazy(() => import("./screens/photos/Photos"));
+const PrivateSpaces = lazy(() => import("./integration/PrivateSpaces"));
 const Devices = lazy(() => import("./screens/devices/Devices"));
 const Remote = lazy(() => import("./screens/remote/Remote"));
 const PrivateStore = lazy(() => import("./screens/private/PrivateStore"));
@@ -71,6 +72,7 @@ export function App() {
             <Route path="devices" element={live ? <LiveDevices /> : <Devices />} />
             <Route path="files" element={<BiometricGate moduleKey="files" label="Files & Drop"><LiveFilesHub /></BiometricGate>} />
             <Route path="remote/*" element={<BiometricGate moduleKey="remote" label="Remote">{live ? <LiveRemote /> : <Remote />}</BiometricGate>} />
+            <Route path="spaces" element={<BiometricGate moduleKey="vault" label="Private Spaces"><PrivateSpaces /></BiometricGate>} />
             <Route path="vault" element={<BiometricGate moduleKey="vault" label="Vault">{live ? <LivePrivateStore key="vault" kind="vault" /> : <PrivateStore kind="vault" />}</BiometricGate>} />
             <Route path="secrets" element={<BiometricGate moduleKey="secrets" label="Secrets">{live ? <LivePrivateStore key="secrets" kind="secrets" /> : <PrivateStore kind="secrets" />}</BiometricGate>} />
             <Route path="search" element={live ? <LiveOverview kind="search" /> : <Search />} />

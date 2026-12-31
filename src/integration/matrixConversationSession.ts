@@ -75,6 +75,38 @@ export function createMatrixConversationSession(client:MatrixClient,resolvePeer:
   return {roomId,crypto,devices:JSON.stringify(peer.devices.map(device=>device.deviceId).sort())};
  }
  return {
+  serverQueue(room:string,change?:{cancel:string}|{text:string;due:number}){
+   return track(async()=>{
+    if(closed||room!==state.roomId||state.groupName||!state.peer)throw Error('Open a direct conversation first.');
+    const epoch=version;
+    const adding=change&&'text' in change;
+    if(adding&&(busy||state.pendingSend||retry))throw Error('Resolve the current send first.');
+    if(adding){busy=true;publish({busy:true});}
+    try{
+     let input:object={op:'list',room};
+     if(change&&'cancel' in change)input={op:'cancel',id:change.cancel,room};
+     if(change&&'text' in change){
+      if(!change.text.trim()||new TextEncoder().encode(change.text).length>16384)throw Error('Choose text up to 16 KiB.');
+      const {crypto,devices}=await guard(epoch);
+      const target=client.getRoom(room);
+      if(!target||!('encryptEvent' in crypto)||typeof crypto.encryptEvent!=='function')throw Error('Pre-encryption unavailable on this device.');
+      await crypto.forceDiscardSession(room);requireCurrent(epoch);
+      const event=new MatrixEvent({type:'m.room.message',room_id:room,sender:client.getUserId()!,content:{msgtype:MsgType.Text,body:change.text}});
+      await crypto.encryptEvent(event,target);
+      requireCurrent(epoch);
+      if(event.getWireType()!=='m.room.encrypted'||(await guard(epoch)).devices!==devices)throw Error('Verify the current contact devices again.');
+      const {algorithm,ciphertext,session_id,sender_key,device_id}=event.getWireContent();
+      if(!ciphertext||!session_id||!sender_key||!device_id)throw Error('No encrypted envelope available.');
+      input={op:'add',room,due:change.due,wire:{algorithm,ciphertext,session_id,sender_key,device_id}};
+     }
+     requireCurrent(epoch);
+     const response=await mediaFetch('/_matrix/locat/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+     const value=await response.json();requireCurrent(epoch);
+     if(!response.ok||!Array.isArray(value.rows))throw Error(value.error||'Scheduling unavailable.');
+     return value.rows as {id:string;due:number}[];
+    }finally{if(adding){busy=false;publish({busy:false});}}
+   });
+  },
   subscribe(listener:(state:ConversationSnapshot)=>void){listeners.add(listener);listener(state);return()=>{listeners.delete(listener);};},
   openGroup(roomId:string,groupName:string){return track(async()=>{if(closed||busy)throw new Error('Wait for the current messaging operation.');busy=true;historyPages=0;const epoch=++version;publish({busy:true,error:undefined,messages:[],roomId,groupName,peer:undefined,historyAvailable:false});try{await client.joinRoom(roomId);requireCurrent(epoch);await enableSync();requireCurrent(epoch);project();}catch(reason){if(!closed&&version===epoch)publish({error:reason instanceof Error?reason.message:'Group setup failed.',roomId:undefined,groupName:undefined,messages:[],roomReady:false,historyAvailable:false});throw reason;}finally{busy=false;if(!closed&&version===epoch)publish({busy:false});}});},
   sendGroupText(roomId:string,text:string){return track(async()=>{if(closed||busy)throw new Error('Wait for the current messaging operation.');if(!text.trim()||new TextEncoder().encode(text).length>16384)throw new Error('Enter a message of at most 16 KiB.');busy=true;const epoch=version;publish({busy:true,error:undefined});try{if(!['PREPARED','SYNCING'].includes(client.getSyncState()??''))throw new Error('Messaging is reconnecting.');const res=await client.sendTextMessage(roomId,text,'locat_'+globalThis.crypto.randomUUID());requireCurrent(epoch);project();return {eventId:res.event_id};}catch(reason){if(!closed&&version===epoch)publish({error:reason instanceof Error?reason.message:'Group send failed.'});throw reason;}finally{busy=false;if(!closed&&version===epoch)publish({busy:false});}});},
