@@ -11,6 +11,11 @@ it('archives only ciphertext and acknowledges after saving a decrypted event',as
  vi.spyOn(wire,'getType').mockReturnValue('m.room.message');
  vi.spyOn(wire,'getContent').mockReturnValue({body:'secret'});
  await a.save([wire]);
+ const immediate=a.merge([]);
+ expect(immediate).toHaveLength(1);
+ expect(immediate[0].getWireType()).toBe('m.room.encrypted');
+ expect(immediate[0].getContent().body).toBeUndefined();
+ expect(immediate[0].getWireContent()).toEqual({ciphertext:'sealed'});
  expect(accountRequest).toHaveBeenCalledWith('/api/room-storage','owner',{op:'ack',room:'room',ids:['$message']});
  a.close();
  const restored=roomArchive('owner','phone','room'),other=roomArchive('stranger','phone','room');
