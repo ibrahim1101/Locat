@@ -24,3 +24,27 @@ it('archives only ciphertext and acknowledges after saving a decrypted event',as
  expect(restored.merge([])[0].getContent().body).toBeUndefined();
  expect(other.merge([])).toHaveLength(0);restored.close();other.close();
 });
+
+it('ignores plaintext and malformed archive records when loading local history',async()=>{
+ const name=JSON.stringify(['locat-wire-v1','archive-filter','phone']);
+ const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+  const request=indexedDB.open(name,1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('events',{keyPath:['room_id','event_id']}).createIndex('room','room_id');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ });
+ await new Promise<void>((resolve,reject)=>{
+  const tx=db.transaction('events','readwrite');
+  const store=tx.objectStore('events');
+  store.put({room_id:'room',event_id:'$valid',type:'m.room.encrypted',content:{ciphertext:'safe'},origin_server_ts:1});
+  store.put({room_id:'room',event_id:'$plaintext',type:'m.room.message',content:{body:'do not restore'},origin_server_ts:2});
+  store.put({room_id:'room',event_id:'$broken',type:'m.room.encrypted',content:{body:'not ciphertext'},origin_server_ts:3});
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ });
+ db.close();
+ const archive=roomArchive('archive-filter','phone','room');
+ await vi.waitFor(()=>expect(archive.merge([])).toHaveLength(1));
+ expect(archive.merge([])[0].getId()).toBe('$valid');
+ expect(archive.merge([])[0].getWireContent()).toEqual({ciphertext:'safe'});
+ archive.close();
+});
