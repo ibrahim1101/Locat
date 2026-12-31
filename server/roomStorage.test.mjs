@@ -43,6 +43,8 @@ test('temporary encrypted delivery requires each room member acknowledgement and
   const store=roomStorage(sql);
   store.record('family','family-event',Date.now());
   store.record('friends','friend-event',Date.now());
+  assert.throws(()=>store.request('alice',false,{room:'family',op:'ack',ids:['x'.repeat(256)]}),'Oversized event IDs must be rejected');
+  assert.throws(()=>store.request('alice',false,{room:'family',op:'ack',ids:['']}),'Empty event IDs must be rejected');
   store.request('alice',false,{room:'family',op:'ack',ids:['friend-event']});
   assert.equal(sql.prepare("SELECT count(*) AS count FROM mx_events WHERE eventId='friend-event'").get().count,1,'Cross-room ACK cannot delete a different room event');
   store.request('alice',false,{room:'family',op:'ack',ids:['family-event']});
