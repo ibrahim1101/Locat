@@ -1,3 +1,4 @@
+import { createConversationRetentionStore } from './conversation-retention-store.mjs';
 import {mediaShareStore} from './mediaShares.mjs';
 import {matrixConversationStore} from './matrixConversations.mjs';
 import {auditEventPage} from './auditEvents.mjs';
@@ -12,7 +13,7 @@ import {writeServerSnapshot} from './backupSnapshot.mjs';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-export const DATABASE_SCHEMA_VERSION=26;
+export const DATABASE_SCHEMA_VERSION=27;
 
 /** Versioned relational store. Each write is durable before the API responds. */
 export function openDatabase(filename) {
@@ -181,6 +182,18 @@ export function openDatabase(filename) {
   if (version < 26) sql.exec(`BEGIN IMMEDIATE;
     CREATE TABLE matrixGroups (roomId TEXT PRIMARY KEY, name TEXT NOT NULL, creatorId TEXT NOT NULL, membersJson TEXT NOT NULL, createdAt INTEGER NOT NULL);
     PRAGMA user_version = 26; COMMIT;`);
+  if (version < 27) sql.exec(`BEGIN IMMEDIATE;
+    CREATE TABLE conversationRetentionPreferences (
+      lowId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      highId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL CHECK(mode IN ('device_only','server_encrypted','ephemeral')),
+      updatedAt INTEGER NOT NULL,
+      PRIMARY KEY(lowId,highId,userId),
+      CHECK(lowId < highId),
+      CHECK(userId=lowId OR userId=highId)
+    );
+    PRAGMA user_version = 27; COMMIT;`);
   const userById = sql.prepare('SELECT * FROM users WHERE id = ?');
   const userByName = sql.prepare('SELECT * FROM users WHERE username = ?');
   return {
@@ -251,6 +264,7 @@ export function openDatabase(filename) {
     matrixManagedDevices,
     matrixBindings,
     matrixConversations:matrixConversationStore(sql,matrixBindings),
+    conversationRetention:createConversationRetentionStore(sql),
     privateStore: privateStore(sql),
     acceptedContact: (a,b) => { const [low,high]=[a,b].sort(); return !!sql.prepare("SELECT 1 FROM contacts WHERE lowId=? AND highId=? AND status='accepted'").get(low,high); },
     savePrivacy: (id,profile,username,requests) => sql.prepare('UPDATE users SET profileVisibility=?,usernameVisibility=?,allowContactRequests=? WHERE id=?').run(profile,username,Number(requests),id),
