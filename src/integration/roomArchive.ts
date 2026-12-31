@@ -5,6 +5,11 @@ import {accountRequest} from './accountRequest.ts';
 export function roomArchive(account:string,device:string,room:string){
  const name=JSON.stringify(['locat-wire-v1',account,device]);
  const stored=new Map<string,MatrixEvent>(),done=new Set<string>();
+ // The encrypted payload must not carry cleartext fields supplied by plugins or malformed events.
+ const encryptedWire=(content:Record<string,unknown>)=>{
+  const allowed=['algorithm','ciphertext','sender_key','session_id','device_id','m.relates_to'];
+  return Object.fromEntries(allowed.filter(key=>Object.prototype.hasOwnProperty.call(content,key)).map(key=>[key,content[key]]));
+ };
  let busy=false,failedUntil=0;
  const database=new Promise<IDBDatabase>((resolve,reject)=>{
   const req=indexedDB.open(name,1);
@@ -17,7 +22,7 @@ export function roomArchive(account:string,device:string,room:string){
   read.onsuccess=()=>{
    for(const wire of read.result){
     if(wire?.room_id!==room||typeof wire.event_id!=='string'||!wire.event_id.startsWith('$')||wire.type!=='m.room.encrypted'||typeof wire.content?.ciphertext!=='string')continue;
-    stored.set(wire.event_id,new MatrixEvent({room_id:room,event_id:wire.event_id,sender:wire.sender,origin_server_ts:wire.origin_server_ts,type:'m.room.encrypted',content:wire.content}));
+    stored.set(wire.event_id,new MatrixEvent({room_id:room,event_id:wire.event_id,sender:wire.sender,origin_server_ts:wire.origin_server_ts,type:'m.room.encrypted',content:encryptedWire(wire.content)}));
    }
    resolve();
   };
@@ -42,9 +47,9 @@ export function roomArchive(account:string,device:string,room:string){
     await new Promise<void>((resolve,reject)=>{
      const tx=db.transaction('events','readwrite');
      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
-     for(const e of batch)tx.objectStore('events').put({room_id:room,event_id:e.getId(),sender:e.getSender(),origin_server_ts:e.getTs(),type:'m.room.encrypted',content:e.getWireContent()});
+     for(const e of batch)tx.objectStore('events').put({room_id:room,event_id:e.getId(),sender:e.getSender(),origin_server_ts:e.getTs(),type:'m.room.encrypted',content:encryptedWire(e.getWireContent())});
     });
-    for(const e of batch)stored.set(e.getId()!,new MatrixEvent({room_id:room,event_id:e.getId(),sender:e.getSender(),origin_server_ts:e.getTs(),type:'m.room.encrypted',content:e.getWireContent()}));
+    for(const e of batch)stored.set(e.getId()!,new MatrixEvent({room_id:room,event_id:e.getId(),sender:e.getSender(),origin_server_ts:e.getTs(),type:'m.room.encrypted',content:encryptedWire(e.getWireContent())}));
     await accountRequest('/api/room-storage',account,{op:'ack',room,ids:batch.map(e=>e.getId())});
     for(const e of batch)done.add(e.getId()!);
    }catch{failedUntil=Date.now()+30000;}finally{busy=false;}
