@@ -64,7 +64,7 @@ export function roomStorage(sql){
    return s?.owner===actor?{answer:s.answer}:{offer:s?.offer};
   }
   if(op==='ack'){
-   if(!Array.isArray(ids)||ids.length>200||ids.some(id=>typeof id!=='string'))throw Error();
+   if(!Array.isArray(ids)||ids.length>200||ids.some(id=>typeof id!=='string'||id.length===0||id.length>255))throw Error();
    const ack=sql.prepare('DELETE FROM storageWaiting WHERE event=? AND actor=? AND EXISTS(SELECT 1 FROM storageExpiry WHERE event=? AND room=?)');
    for(const id of ids)if(ack.run(id,actor,id,room).changes){
     if(!sql.prepare('SELECT 1 FROM storageWaiting WHERE event=?').get(id)){
