@@ -16,7 +16,7 @@ export function hostConnectorConfiguration(inputOrigin,tunnelId,{port=8787,metri
 
 export async function prepareHostConnector(directory,inputOrigin,tunnelId,options){
  const config=hostConnectorConfiguration(inputOrigin,tunnelId,options);
- const target=resolve(directory),repository=await realpath(resolve(dirname(fileURLToPath(import.meta.url)),'../..'));
+ const target=resolve(directory),repository=await realpath(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
  const parent=await realpath(dirname(target)),canonical=resolve(parent,basename(target));
  if(canonical===repository||canonical.startsWith(repository+sep))throw new Error('Private connector configuration must be outside the source repository');
  await mkdir(target,{mode:0o700});
