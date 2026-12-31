@@ -72,3 +72,20 @@ test('a participant cannot silently replace their own storage-retention approval
   assert.equal(store.status('family').policy,'privacy','Consent withdrawal must disable persistence');
  }finally{sql.close();}
 });
+
+
+test('either participant can exit direct mode and restore privacy delivery for the room',()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec("CREATE TABLE mx_room_members(roomId,userId,membership);CREATE TABLE mx_events(eventId,roomId);INSERT INTO mx_room_members VALUES('room','alice','join'),('room','bob','join')");
+  const store=roomStorage(sql);
+  assert.equal(store.request('alice',false,{room:'room',op:'direct'}).policy,'direct');
+  assert.equal(store.status('room').policy,'direct');
+  assert.equal(store.request('bob',false,{room:'room',op:'privacy'}).policy,'privacy');
+  assert.equal(store.status('room').policy,'privacy','Other participant must not remain trapped in direct mode');
+  assert.equal(sql.prepare("SELECT count(*) AS count FROM storageDirect WHERE room='room'").get().count,0);
+  sql.exec("INSERT INTO mx_events VALUES('encrypted','room')");
+  store.record('room','encrypted',Date.now());
+  assert.equal(sql.prepare("SELECT count(*) AS count FROM storageWaiting WHERE event='encrypted'").get().count,2);
+ }finally{sql.close();}
+});
