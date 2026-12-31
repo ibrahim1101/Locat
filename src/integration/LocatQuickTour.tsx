@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { Clapperboard, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { Button, Sheet } from "../ui";
 
-const TOUR_KEY = "locat-tour-seen-v1";
-
 const STEPS = [
   {
     icon: Sparkles,
@@ -43,28 +41,11 @@ export function LocatQuickTour() {
       setOpen(true);
     };
     window.addEventListener("locat-open-tour", onOpen);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (import.meta.env.MODE !== "test") {
-      try {
-        if (!localStorage.getItem(TOUR_KEY)) {
-          timer = setTimeout(() => setOpen(true), 500);
-        }
-      } catch {
-        /* ignore storage errors */
-      }
-    }
-    return () => {
-      window.removeEventListener("locat-open-tour", onOpen);
-      if (timer) clearTimeout(timer);
-    };
+    // Tours are opt-in. An unsolicited modal blocks sign-in, calls, and browser controls.
+    return () => window.removeEventListener("locat-open-tour", onOpen);
   }, []);
 
   function finish() {
-    try {
-      localStorage.setItem(TOUR_KEY, "1");
-    } catch {
-      /* ignore */
-    }
     setOpen(false);
   }
 
