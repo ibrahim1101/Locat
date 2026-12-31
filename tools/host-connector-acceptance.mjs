@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,readFile,writeFile,chmod,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -10,7 +10,7 @@ import {once} from 'node:events';
 import {createServer} from 'node:net';
 import {request} from 'node:http';
 import {prepareHostConnector} from './prepare-host-connector.mjs';
-const exec=promisify(execFile),cwd=fileURLToPath(new URL('../',import.meta.url)),root=resolve(cwd,'..'),image='cloudflare/cloudflared:2026.10.1';
+const exec=promisify(execFile),cwd=fileURLToPath(new URL('../',import.meta.url)),root=cwd,image='cloudflare/cloudflared:2026.10.1';
 const localOnly=process.argv[2]==='--local-only';
 if(process.argv.length>(localOnly?3:2))throw new Error('Usage: node tools/host-connector-acceptance.mjs [--local-only]');
 if(process.platform!=='linux')throw new Error('Host connector Docker acceptance requires Linux Docker Engine');
