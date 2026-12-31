@@ -36,7 +36,7 @@ it('ignores plaintext and malformed archive records when loading local history',
  await new Promise<void>((resolve,reject)=>{
   const tx=db.transaction('events','readwrite');
   const store=tx.objectStore('events');
-  store.put({room_id:'room',event_id:'$valid',type:'m.room.encrypted',content:{ciphertext:'safe'},origin_server_ts:1});
+  store.put({room_id:'room',event_id:'$valid',type:'m.room.encrypted',content:{ciphertext:'safe',body:'injected plaintext',nestedSecret:'do not persist'},origin_server_ts:1});
   store.put({room_id:'room',event_id:'$plaintext',type:'m.room.message',content:{body:'do not restore'},origin_server_ts:2});
   store.put({room_id:'room',event_id:'$broken',type:'m.room.encrypted',content:{body:'not ciphertext'},origin_server_ts:3});
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
