@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from './database.mjs';
@@ -13,10 +14,21 @@ test('phone snapshot requires the right password and authenticated bytes and ref
   const db=openDatabase(join(source,'locat.sqlite'));
   const id=db.serverId;
   const server=await startLocalMatrixHomeserver({dbFile:join(source,'matrix-local.sqlite'),serverName:'locat.local',serviceToken:'a'.repeat(64)});
+  const matrix=new DatabaseSync(join(source,'matrix-local.sqlite'));
+  for(const room of ['friends','family']){
+   for(const user of ['a','b'])matrix.prepare("INSERT INTO mx_room_members VALUES(?,?,'join')").run(room,user);
+   if(room==='family')for(const user of ['a','b'])server.storage.request(user,false,{room,op:'approve',days:7});
+   matrix.prepare("INSERT INTO mx_events(eventId,roomId,sender,type,content,originServerTs) VALUES(?,?,'a','m.room.encrypted',?,?)").run(room,room,'encrypted-'+room,Date.now());
+   server.storage.record(room,room,Date.now());
+  }
+  matrix.close();
   try{await phoneBackup('export',source,file,pw);}finally{server.close();db.close();}
   await assert.rejects(phoneBackup('restore',target,file,pw+'wrong'));
   assert.equal(existsSync(target),false);
   await phoneBackup('restore',target,file,pw);
+  const snapshot=readFileSync(join(target,'matrix-local.sqlite'));
+  assert.ok(snapshot.includes('encrypted-family'));
+  assert.ok(!snapshot.includes('encrypted-friends'));
   const restored=openDatabase(join(target,'locat.sqlite'));assert.equal(restored.serverId,id);restored.close();
   await assert.rejects(phoneBackup('restore',target,file,pw));
   const bytes=readFileSync(file);bytes[50]^=1;writeFileSync(file,bytes);

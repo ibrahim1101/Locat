@@ -1,0 +1,21 @@
+import 'fake-indexeddb/auto';
+import {it,expect,vi} from 'vitest';
+import {MatrixEvent} from 'matrix-js-sdk';
+import {roomArchive} from './roomArchive';
+import {accountRequest} from './accountRequest';
+vi.mock('./accountRequest',()=>({accountRequest:vi.fn(async()=>({ok:true}))}));
+it('archives only ciphertext and acknowledges after saving a decrypted event',async()=>{
+ const a=roomArchive('owner','phone','room');
+ const wire=new MatrixEvent({room_id:'room',sender:'@alice:test',event_id:'$message',type:'m.room.encrypted',content:{ciphertext:'sealed'},origin_server_ts:123});
+ await a.save([wire]);expect(accountRequest).not.toHaveBeenCalled();
+ vi.spyOn(wire,'getType').mockReturnValue('m.room.message');
+ vi.spyOn(wire,'getContent').mockReturnValue({body:'secret'});
+ await a.save([wire]);
+ expect(accountRequest).toHaveBeenCalledWith('/api/room-storage','owner',{op:'ack',room:'room',ids:['$message']});
+ a.close();
+ const restored=roomArchive('owner','phone','room'),other=roomArchive('stranger','phone','room');
+ await vi.waitFor(()=>expect(restored.merge([])).toHaveLength(1));
+ expect(restored.merge([])[0].getWireContent()).toEqual({ciphertext:'sealed'});
+ expect(restored.merge([])[0].getContent().body).toBeUndefined();
+ expect(other.merge([])).toHaveLength(0);restored.close();other.close();
+});

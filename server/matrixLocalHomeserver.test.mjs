@@ -117,6 +117,31 @@ test('built-in Matrix homeserver supports managed provisioning, key upload/query
     assert.equal(next.to_device.events.length, 0);
     assert.equal(next.rooms.join[roomId].timeline.events.at(-1).content.ciphertext, 'next');
 
+    const control=(person,op,extra={})=>homeserver.storage.request(person,false,{room:roomId,op,...extra});
+    const a=aliceCreds.userId,b=bobCreds.userId;
+    assert.throws(()=>control('@outsider','approve',{days:30}));
+    assert.throws(()=>homeserver.storage.request(a,false,{op:'configure',mode:'persistent',hours:1}));
+    const ids=[sent.json.event_id,next.rooms.join[roomId].timeline.events.at(-1).event_id];
+    const timeline=async()=> (await mx(bobCreds.accessToken,'GET','/_matrix/client/v3/sync?since=0')).json.rooms.join[roomId].timeline.events.filter(e=>ids.includes(e.event_id));
+    control(a,'ack',{ids});
+    assert.equal((await timeline()).length,2);
+    control(b,'ack',{ids});
+    assert.equal((await timeline()).length,0);
+    assert.equal(control(a,'approve',{days:30}).policy,'privacy');
+    assert.throws(()=>control(b,'approve',{days:7}));
+    assert.equal(control(b,'approve',{days:30}).policy,'persistent');
+    const send=txn=>mx(aliceCreds.accessToken,'PUT','/_matrix/client/v3/rooms/'+encodeURIComponent(roomId)+'/send/m.room.encrypted/'+txn,{ciphertext:'retained'});
+    const kept=await send('txn3');
+    ids.push(kept.json.event_id);
+    assert.equal((await incremental(next.next_batch)).rooms.join[roomId].timeline.events.at(-1).content.ciphertext,'retained');
+    control(a,'ack',{ids});control(b,'ack',{ids});
+    assert.equal((await timeline()).length,1);
+    control(a,'direct');
+    assert.equal(control(b,'privacy').policy,'direct');
+    assert.equal((await send('txn4')).status,403);
+    assert.equal(control(a,'privacy').policy,'privacy');
+    assert.equal((await timeline()).length,1);
+
     // Revoke Alice's device
     await provisioner.revokeDevice(aliceId, d1, () => {});
     const afterRevoke = await mx(aliceCreds.accessToken, 'GET', '/_matrix/client/v3/account/whoami');

@@ -1,3 +1,4 @@
+import {roomArchive} from './roomArchive';
 import {applyAction,type ChatAction} from './chatActions';
 import type {MatrixOutbox,PendingMatrixSend} from './matrixOutbox';
 import {MatrixEvent,EventStatus,MsgType,type MatrixClient} from 'matrix-js-sdk';
@@ -7,7 +8,8 @@ export type ConversationAttachment={expires?:number;mxc:string;keyB64:string;ivB
 export type ConversationMessage={removed?:boolean;editedAt?:number;reactions?:Record<string,string>;id:string;text?:string;attachment?:ConversationAttachment;senderName?:string;mine:boolean;createdAt:number;failed:boolean};
 export type ConversationSnapshot={roomId?:string;groupName?:string;peer?:VerificationPeer;transport:string;busy:boolean;roomReady?:boolean;historyAvailable?:boolean;pendingSend?:PendingMatrixSend;error?:string;messages:ConversationMessage[]};
 /** Account-owned controller. Plaintext is projected only from successfully decrypted SDK events. */
-export function createMatrixConversationSession(client:MatrixClient,resolvePeer:(accountId:string)=>Promise<VerificationPeer>,bootstrap:(accountId:string)=>Promise<{roomId:string}>,enableSync:()=>Promise<void>,outbox?:MatrixOutbox,confirmed?:(peer:string,device:string,key?:string)=>boolean,mediaFetch:typeof fetch=fetch){
+export function createMatrixConversationSession(client:MatrixClient,resolvePeer:(accountId:string)=>Promise<VerificationPeer>,bootstrap:(accountId:string)=>Promise<{roomId:string}>,enableSync:()=>Promise<void>,outbox?:MatrixOutbox,confirmed?:(peer:string,device:string,key?:string)=>boolean,mediaFetch:typeof fetch=fetch,archiveAccount?:string,archiveDevice?:string){
+ let archive:ReturnType<typeof roomArchive>|undefined,archiveRoom:string|undefined;
  let retry:{roomId:string;text:string;transaction:string;createdAt:number;attempts:number;devices:string;event?:MatrixEvent}|null=null;
  let closing:Promise<void>|null=null;
  let closed=false,busy=false,version=0,historyPages=0,state:ConversationSnapshot={transport:'connecting',busy:false,messages:[]};
@@ -19,7 +21,13 @@ export function createMatrixConversationSession(client:MatrixClient,resolvePeer:
  function project(){
   if(closed)return;const room=state.roomId?client.getRoom(state.roomId):null;
   const messages:ConversationMessage[]=[];
-  for(const event of room?.getLiveTimeline().getEvents().slice(-200)??[]){
+  if(archiveRoom!==state.roomId){
+   archive?.close();archiveRoom=state.roomId;
+   archive=archiveRoom&&archiveAccount&&archiveDevice&&typeof indexedDB!=='undefined'?roomArchive(archiveAccount,archiveDevice,archiveRoom):undefined;
+  }
+  const live=room?.getLiveTimeline().getEvents()??[];
+  if(room?.getMyMembership()==='join')void archive?.save(live);
+  for(const event of (room?.getMyMembership()==='join'&&archive?archive.merge(live):live.slice(-200))){
    if(event.getWireType()!=='m.room.encrypted'||!event.getId()?.startsWith('$'))continue;
    if(!state.groupName&&![client.getUserId(),state.peer?.matrixUserId].includes(event.getSender()))continue;
    if(event.isBeingDecrypted()||event.shouldAttemptDecryption()){if(!decrypting.has(event)){decrypting.add(event);void track(()=>event.isBeingDecrypted()?event.getDecryptionPromise()??Promise.resolve():client.decryptEventIfNeeded(event)).finally(()=>decrypting.delete(event)).catch(()=>{});}continue;}
@@ -132,7 +140,7 @@ export function createMatrixConversationSession(client:MatrixClient,resolvePeer:
    requireCurrent(epoch);const res=await (client as unknown as {sendMessage(roomId:string,content:object,txnId?:string):Promise<{event_id:string}>}).sendMessage(roomId,payload,txn);if(outbox)await outbox.complete(txn);requireCurrent(epoch);project();return {eventId:res.event_id};}catch(reason){if(outbox&&!closed)await refreshPending().catch(()=>{});if(!closed&&version===epoch)publish({error:reason instanceof Error?reason.message:'Attachment send failed.'});throw reason;}finally{busy=false;if(!closed&&version===epoch)publish({busy:false});}});},
   async decryptAttachmentUrl(att:ConversationAttachment){const m=/^mxc:\/\/([^/]+)\/([a-f0-9]+)$/.exec(att.mxc);if(!m)throw new Error('Invalid encrypted attachment');const httpUrl=`/_matrix/media/v3/download/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`;const resp=await mediaFetch(httpUrl,{credentials:'same-origin'});if(!resp.ok)throw new Error('Attachment download failed');const cipher=await resp.arrayBuffer();const fromB64=(s:string)=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const aesKey=await globalThis.crypto.subtle.importKey('raw',fromB64(att.keyB64),{name:'AES-GCM'},false,['decrypt']);const plain=await globalThis.crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(att.ivB64)},aesKey,cipher);return URL.createObjectURL(new Blob([plain],{type:att.mime||'application/octet-stream'}));},
   async downloadAttachment(att:ConversationAttachment){const url=await this.decryptAttachmentUrl(att);const a=document.createElement('a');a.href=url;a.download=att.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);},
-  close(){if(closing)return closing;closed=true;version++;clearInterval(timer);retry=null;listeners.clear();return closing=Promise.allSettled([...pending]).then(()=>{});},
+  close(){if(closing)return closing;closed=true;version++;clearInterval(timer);archive?.close();retry=null;listeners.clear();return closing=Promise.allSettled([...pending]).then(()=>{});},
  };
 }
 export type MatrixConversationSession=ReturnType<typeof createMatrixConversationSession>;

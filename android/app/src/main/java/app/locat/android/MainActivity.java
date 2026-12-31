@@ -403,7 +403,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootLayout);
 
         WebSettings s = webView.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.8");
+        s.setUserAgentString(s.getUserAgentString() + " LocatAndroid/1.0.9");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -1517,7 +1517,7 @@ public class MainActivity extends AppCompatActivity {
             back.setOnClickListener(v->screen(mode.equals("db")?"server":"home",null));
             internalCard.addView(back);
         }
-        addBadge(home?"ON DEVICE    /    1.0.8":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
+        addBadge(home?"ON DEVICE    /    1.0.9":"LOCAT    /    "+mode.toUpperCase(Locale.ROOT));
         if (notice != null && !notice.isEmpty()) {
             TextView err = new TextView(this);
             err.setText(notice);

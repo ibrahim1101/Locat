@@ -1,3 +1,4 @@
+import {roomStorage} from './roomStorage.mjs';
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -143,7 +144,8 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
   sql.exec('CREATE INDEX IF NOT EXISTS mx_expiry ON mx_media(expires)');
   const pruneMedia=()=>sql.prepare('DELETE FROM mx_media WHERE expires<=?').run(Date.now());
   pruneMedia();
-  const cleanup=setInterval(pruneMedia,30000);cleanup.unref();
+  const storage=roomStorage(sql);
+  const cleanup=setInterval(()=>{pruneMedia();storage.purge();},30000);cleanup.unref();
   const waiters = new Set();
   function notifyWaiters() {
     for (const wake of [...waiters]) {
@@ -152,12 +154,14 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
     }
   }
 
+  sql.exec("CREATE TABLE IF NOT EXISTS syncFloor(id INTEGER PRIMARY KEY,seq INTEGER);INSERT OR IGNORE INTO syncFloor VALUES(1,0);CREATE TRIGGER IF NOT EXISTS eventFloor BEFORE DELETE ON mx_events BEGIN UPDATE syncFloor SET seq=max(seq,OLD.seq) WHERE id=1;END;");
+  storage.purge();
   function currentSeq() {
     const e = sql.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM mx_events").get().m;
     const t = sql.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM mx_to_device").get().m;
     const d = sql.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM mx_device_changes").get().m;
     const a = sql.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM mx_account_data").get().m;
-    return Math.max(e, t, d, a);
+    return Math.max(e,t,d,a,sql.prepare("SELECT seq FROM syncFloor WHERE id=1").get().seq);
   }
 
   // All four streams share one /sync cursor. Allocate immediately before each synchronous write.
@@ -204,15 +208,21 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
       const existing = sql.prepare("SELECT eventId FROM mx_events WHERE roomId = ? AND sender = ? AND txnId = ?").get(roomId, sender, txnId);
       if (existing) return existing.eventId;
     }
+    sql.exec('BEGIN IMMEDIATE');
+    try{
+    if(type==='m.room.encrypted')storage.record(roomId,eventId,now);
     sql.prepare(
       "INSERT INTO mx_events (seq, eventId, roomId, sender, type, stateKey, content, unsigned, txnId, originServerTs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).run(nextSyncSeq(), eventId, roomId, sender, type, stateKey, JSON.stringify(content), unsigned, txnId, now);
     if (type === "m.room.member" && stateKey) {
+      storage.clear(roomId);
       const membership = content?.membership ?? "leave";
       sql.prepare(
         "INSERT INTO mx_room_members (roomId, userId, membership) VALUES (?, ?, ?) ON CONFLICT(roomId, userId) DO UPDATE SET membership = excluded.membership"
       ).run(roomId, stateKey, membership);
     }
+    sql.exec('COMMIT');
+    }catch(e){sql.exec('ROLLBACK');throw e;}
     notifyWaiters();
     return eventId;
   }
@@ -384,7 +394,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
         const mediaId = randomBytes(16).toString("hex");
         const contentType = String(req.headers["content-type"] ?? "application/octet-stream").slice(0, 128);
         const ttl=Number(req.headers['x-locat-ttl']);
-        const expires=[60,3600,86400].includes(ttl)?Date.now()+ttl*1000:null;
+        const expires=Date.now()+([60,3600,86400].includes(ttl)?ttl:604800)*1000;
         sql.prepare("INSERT INTO mx_media (mediaId, contentType, bytes, createdAt, expires) VALUES (?, ?, ?, ?, ?)").run(
           mediaId,
           contentType,
@@ -670,6 +680,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
         const mem = sql.prepare("SELECT membership FROM mx_room_members WHERE roomId = ? AND userId = ?").get(roomId, sess.userId);
         if (mem?.membership !== "join") return errJson(res, 403, "M_FORBIDDEN", "Not joined to room");
         const body = await readJsonBody(req);
+        if(storage.status(roomId).policy==='direct')return errJson(res,403,'M_FORBIDDEN','Direct session required');
         const eventId = insertEvent({
           roomId,
           sender: sess.userId,
@@ -734,7 +745,7 @@ export async function startLocalMatrixHomeserver({ dbFile, serverName = "locat.l
   const origin = `http://127.0.0.1:${address.port}`;
 
   return {
-    origin,
+    origin,storage,
     serverName,
     serviceToken,
     close() {

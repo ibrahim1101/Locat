@@ -1,3 +1,4 @@
+import {StoragePanel} from './StoragePanel';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Ban,
@@ -314,6 +315,7 @@ export function LiveAdminConsole() {
       }
     >
       <div className="mx-auto max-w-5xl space-y-5">
+        {self&&<StoragePanel account={self.id}/>}
         {notice && <Banner tone={notice.tone} icon={notice.tone === "danger" ? Ban : CheckCircle2} title={notice.text} />}
         <Banner tone="info" icon={ShieldCheck} title="Privacy & step-up security">
           Sensitive actions require your administrator password again. Store database backups privately because they contain account data.

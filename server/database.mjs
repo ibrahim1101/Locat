@@ -253,6 +253,7 @@ export function openDatabase(filename) {
     serverId: sql.prepare("SELECT value FROM serverMetadata WHERE key='serverId'").get().value,
     link,
     matrixRevocations,
+    messagingIdentity:id=>sql.prepare('SELECT matrixUserId FROM matrixAccounts WHERE userId=?').get(id)?.matrixUserId,
     matrixManagedDevices,
     matrixBindings,
     matrixConversations:matrixConversationStore(sql,matrixBindings),

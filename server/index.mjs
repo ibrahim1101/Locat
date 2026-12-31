@@ -522,6 +522,14 @@ async function handle(req, res, config) {
     const since = Number(url.searchParams.get("since") ?? "0") || 0;
     return json(res, 200, callStore.pullSignals(user.id, id, since));
   }
+  if(url.pathname==='/api/room-storage'&&req.method==='POST'){
+    const user=sessionUser(req);
+    if(!user||req.headers.origin!==trustedOrigin||req.headers['x-locat-account']!==user.id)return json(res,403,{error:'Account changed'});
+    if(!localMatrix)return json(res,409,{error:'External homeserver controls retention.'});
+    const input=await authenticatedBody(req,user,32000);
+    try{return json(res,200,localMatrix.storage.request(db.messagingIdentity(user.id),user.role==='admin',input));}
+    catch{return json(res,403,{error:'Storage change unavailable. Refresh and check membership or pending consent.'});}
+  }
   if (url.pathname==='/api/covered' && req.method==='POST'){
     if(req.headers.origin!==trustedOrigin)return json(res,403,{error:'Origin mismatch'});
     const user=sessionUser(req);

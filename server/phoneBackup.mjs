@@ -16,8 +16,13 @@ function sanitize(file,matrix){
  try{
   db.exec('PRAGMA trusted_schema=OFF;PRAGMA secure_delete=ON;PRAGMA journal_mode=DELETE');
   if(db.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('Damaged database');
-  if(matrix)db.exec('DELETE FROM mx_tokens');
-  else db.exec("DELETE FROM sessions;UPDATE matrixBindings SET expiresAt=0;DELETE FROM serverMetadata WHERE key='hostSetup'");
+  if(matrix){
+    db.exec('DELETE FROM mx_tokens');
+    if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='storageExpiry'").get()){
+      db.exec('DELETE FROM mx_events WHERE eventId IN (SELECT event FROM storageExpiry WHERE private=1 OR until<=unixepoch()*1000);DELETE FROM storageWaiting;DELETE FROM storageExpiry WHERE private=1 OR until<=unixepoch()*1000;DELETE FROM mx_media WHERE expires IS NOT NULL;VACUUM');
+    }
+  }
+  else db.exec("DELETE FROM coveredMessages;DELETE FROM sessions;UPDATE matrixBindings SET expiresAt=0;DELETE FROM serverMetadata WHERE key='hostSetup'");
  }finally{db.close();}
 }
 // SQLite online backup copies each database independently. Restore requires an empty stopped host.
