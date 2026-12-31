@@ -34,3 +34,22 @@ test('dynamic group approvals, expiry, server ceilings and direct signaling isol
   assert.ok(signal('a','read').answer);
  }finally{sql.close();}
 });
+
+
+test('temporary encrypted delivery requires each room member acknowledgement and rejects cross-room acknowledgements',()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec("CREATE TABLE mx_room_members(roomId,userId,membership);CREATE TABLE mx_events(eventId,roomId);INSERT INTO mx_room_members VALUES('family','alice','join'),('family','bob','join'),('friends','alice','join'),('friends','carol','join');INSERT INTO mx_events VALUES('family-event','family'),('friend-event','friends')");
+  const store=roomStorage(sql);
+  store.record('family','family-event',Date.now());
+  store.record('friends','friend-event',Date.now());
+  store.request('alice',false,{room:'family',op:'ack',ids:['friend-event']});
+  assert.equal(sql.prepare("SELECT count(*) AS count FROM mx_events WHERE eventId='friend-event'").get().count,1,'Cross-room ACK cannot delete a different room event');
+  store.request('alice',false,{room:'family',op:'ack',ids:['family-event']});
+  assert.equal(sql.prepare("SELECT count(*) AS count FROM mx_events WHERE eventId='family-event'").get().count,1,'One ACK cannot prematurely erase undelivered ciphertext');
+  store.request('bob',false,{room:'family',op:'ack',ids:['family-event']});
+  assert.equal(sql.prepare("SELECT count(*) AS count FROM mx_events WHERE eventId='family-event'").get().count,0,'Last ACK removes temporary ciphertext');
+  assert.equal(sql.prepare("SELECT count(*) AS count FROM storageExpiry WHERE event='family-event'").get().count,0);
+  assert.equal(sql.prepare("SELECT count(*) AS count FROM mx_events WHERE eventId='friend-event'").get().count,1);
+ }finally{sql.close();}
+});
