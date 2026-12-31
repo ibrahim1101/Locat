@@ -84,6 +84,8 @@ export function roomStorage(sql){
    const s=status(room);
    if(![1,7,30,90,0].includes(days)||s.policy==='direct'||!['dynamic','persistent'].includes(s.mode))throw Error();
    if(s.approved&&s.days!==days)throw Error();
+   const previous=sql.prepare('SELECT days FROM storageVotes WHERE room=? AND actor=?').get(room,actor);
+   if(previous&&previous.days!==days)throw Error('Withdraw the existing storage approval before changing retention');
    sql.prepare('INSERT OR IGNORE INTO storageVotes VALUES(?,?,?)').run(room,actor,days);
    log(room,status(room).policy==='persistent'?'Storage enabled':'Storage requested');
   }
