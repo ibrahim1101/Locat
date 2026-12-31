@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { LocatQuickTour, openLocatTour } from './LocatQuickTour';
 
 afterEach(() => {
@@ -10,14 +10,14 @@ afterEach(() => {
 it('does not automatically cover the interface with the welcome tour', () => {
  vi.useFakeTimers();
  render(<LocatQuickTour />);
- vi.advanceTimersByTime(2000);
+ act(() => vi.advanceTimersByTime(2000));
  expect(screen.queryByText('Welcome to Locat')).not.toBeInTheDocument();
 });
 
-it('opens on explicit request and can be dismissed', async () => {
+it('opens on explicit request and can be dismissed', () => {
  render(<LocatQuickTour />);
- openLocatTour();
- expect(await screen.findByText('Your Private Home Sphere')).toBeInTheDocument();
- screen.getByRole('button', { name: 'Skip' }).click();
+ act(() => openLocatTour());
+ expect(screen.getByText('Your Private Home Sphere')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
  expect(screen.queryByText('Your Private Home Sphere')).not.toBeInTheDocument();
 });
